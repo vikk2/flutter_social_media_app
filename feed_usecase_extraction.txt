@@ -1,0 +1,234 @@
+FEED FEATURE -> domain/usecase EXTRACTION MAP
+=============================================
+Target file: lib/screens/home/feed_screen.dart (673 lines)
+Also touched: lib/services/posts_service.dart, lib/models/post.dart,
+              lib/config/feed_tag.dart
+
+NOTE: most of these methods are ~70% setState. What leaves is a FRAGMENT,
+not the whole method. Each cut below lists what leaves AND what stays.
+
+
+-----------------------------------------------------------------------
+CUT 1 -- feed_screen.dart:14 (_FeedTab class) + :26-41 (tab list)
+         -> domain/entities/feed_tab.dart
+-----------------------------------------------------------------------
+
+    enum FeedTab {
+      forYou('for-you', 'For you', live: true),
+      following('following', 'Following', live: true),
+      groups('groups', 'Groups', live: false),
+      hot('hot', 'Hot topics', live: false);
+      const FeedTab(this.key, this.label, {required this.live});
+      final String key, label;
+      final bool live;
+    }
+
+Which tabs exist, and which are wired up, is a domain fact.
+Line :378  ->  becomes:  if (!tab.live) return [fill(_comingSoon())];
+
+
+-----------------------------------------------------------------------
+CUT 2 -- posts_service.dart:14-22 (class PostPage)
+         -> domain/entities/post_page.dart
+-----------------------------------------------------------------------
+
+Move verbatim. No http / no json inside it -- it is already a domain type
+sitting in the data layer by accident.
+
+
+-----------------------------------------------------------------------
+CUT 3 -- models/post.dart -> split in two
+-----------------------------------------------------------------------
+
+    LINES            DESTINATION
+    :36-97           domain/entities/post.dart      (fields + constructor)
+    :99-110          data/models/post_dto.dart      (parseLocalWallClock)
+    :112-130         data/models/post_dto.dart      (fromJson)
+    :1-33            same split for LinkPreview:
+                       fields  -> domain/entities/link_preview.dart
+                       fromJson-> data/models/link_preview_dto.dart
+
+parseLocalWallClock encodes "backend labels local wall-clock time as UTC".
+That is wire format, not business. It belongs in the DTO.
+
+While here: the mutable fields (content, likeCount, isLiked, shareCount,
+isFollowingAuthor, link) should become final + copyWith. In-place mutation
+from PostCard is why the two feed lists can silently disagree today.
+
+
+-----------------------------------------------------------------------
+CUT 4 -- feed_screen.dart:160-179 (_loadFeed) + :181-202 (_loadFollowing)
+         -> domain/usecases/get_feed_page.dart
+-----------------------------------------------------------------------
+
+These two methods are the same method written twice.
+What actually leaves is only line :166 / :187 plus the error string.
+
+    // domain/repositories/feed_repository.dart  (abstract; PostsService
+    // implements it from data/)
+    abstract class FeedRepository {
+      Future<PostPage> getFeed({int limit, String? before});
+      Future<PostPage> getFollowingFeed({int limit, String? before});
+    }
+
+    // domain/usecases/get_feed_page.dart
+    class GetFeedPage {
+      GetFeedPage(this._repo);
+      final FeedRepository _repo;
+
+      Future<PostPage> call(FeedTab tab, {String? before}) => switch (tab) {
+        FeedTab.forYou    => _repo.getFeed(before: before),
+        FeedTab.following => _repo.getFollowingFeed(before: before),
+        _ => throw ArgumentError('$tab has no feed'),
+      };
+    }
+
+STAYS in widget/controller: :161-164, :167-178 -- setState, mounted check,
+error strings.
+
+BUG THIS SURFACES: _loadFeed's catch (:173-177) has NO mounted guard, while
+_loadFollowing's catch (:195-196) does. Two copies of one method, drifted
+apart. Collapsing them fixes it.
+
+
+-----------------------------------------------------------------------
+CUT 5 -- feed_screen.dart:221-256 (_loadMore)
+         -> domain/usecases/load_more_feed.dart
+-----------------------------------------------------------------------
+
+Biggest win. Branch :222-240 and branch :242-255 are identical except for
+field names. The RULE buried inside them:
+
+    class LoadMoreFeed {
+      LoadMoreFeed(this._getPage);
+      final GetFeedPage _getPage;
+
+      /// Returns the extended page, or the original untouched when there is
+      /// nothing more to fetch or the fetch failed -- keeping the cursor so
+      /// the next scroll simply asks again. (feed_screen.dart:215-219)
+      Future<PostPage> call(FeedTab tab, PostPage current) async {
+        if (!current.hasMore) return current;
+        try {
+          final next = await _getPage(tab, before: current.nextCursor);
+          return PostPage(
+            posts: [...current.posts, ...next.posts],
+            nextCursor: next.nextCursor,
+          );
+        } catch (_) {
+          return current; // cursor preserved deliberately
+        }
+      }
+    }
+
+STAYS: the isLoadingMore re-entrancy flag and the finally blocks at
+:236-238 / :253-254 -- that is in-flight UI state, not a rule.
+STAYS: :206 (_loadMoreThreshold = 600) and :208-213 (_onScroll) -- pixels.
+
+
+-----------------------------------------------------------------------
+CUT 6 -- feed_screen.dart:382-388 + feed_tag.dart:17-24 (matches)
+         -> domain/usecases/filter_posts_by_tag.dart
+-----------------------------------------------------------------------
+
+    class FilterPostsByTag {
+      List<Post> call(List<Post> posts, String? tag) {
+        if (tag == null) return posts;
+        final pattern = RegExp(
+          '#${RegExp.escape(tag)}(?![\\p{L}\\p{M}\\p{N}_])',
+          unicode: true,
+          caseSensitive: false,
+        );
+        return posts.where((p) => pattern.hasMatch(p.content)).toList();
+      }
+    }
+
+The lookahead -- "#art" must not match "#article" -- is a real business rule
+with zero tests today. As a usecase it is a five-line unit test.
+
+Also fixes a live inefficiency: line :388 recompiles that regex once per
+post per rebuild. Hoisting it out of the .where is free here.
+
+STAYS: FeedTagStore's ValueNotifier (feed_tag.dart:11-14) -- presentation
+plumbing. Only matches() moves.
+
+
+-----------------------------------------------------------------------
+CUT 7 -- invalidation rules, currently scattered across 5 listeners
+         -> domain/usecases/feed_invalidation_policy.dart
+-----------------------------------------------------------------------
+
+    LINE       TRIGGER                 RULE FRAGMENT THAT LEAVES
+    :148       follow changed          followingLoaded = false
+    :136-139   home tab re-tapped      reload active tab
+    :121       nav refresh tick        reload active tab
+    :310       tab opened first time   !followingLoaded -> load
+    :557       post created            reload for-you
+    :443-446   post deleted            remove from BOTH lists
+
+Each listener independently decides what is stale. As one policy object:
+
+    Set<FeedTab> staleAfter(FeedEvent e) => switch (e) {
+      FeedEvent.followChanged => {FeedTab.following},
+      FeedEvent.postCreated   => {FeedTab.forYou},
+      FeedEvent.postDeleted   => {FeedTab.forYou, FeedTab.following},
+      FeedEvent.refreshTick   => {FeedTab.forYou, FeedTab.following},
+    };
+
+STAYS: the scroll-to-top animation at :113-119 -- UI.
+
+
+-----------------------------------------------------------------------
+CUT 8 -- feed_screen.dart:94-101 (_loadUnread) -- NOT THE FEED'S
+         -> domain/usecases/get_unread_count.dart  (notifications feature)
+-----------------------------------------------------------------------
+
+The feed calls it at :86 and :122 only because the bell happens to live in
+its AppBar. It is the notifications feature's usecase.
+
+
+-----------------------------------------------------------------------
+EFFECT ON THE STATE BLOCK
+-----------------------------------------------------------------------
+
+:54-76 today -- 11 fields, two parallel sets:
+
+    List<Post> posts; bool isLoading; String error; String? cursor;
+    bool isLoadingMore;
+    List<Post> followingPosts; bool followingLoaded; bool followingLoading;
+    String followingError; String? followingCursor; bool followingLoadingMore;
+
+collapses to:
+
+    final Map<FeedTab, FeedTabState> _tabs = {};  // page + status per tab
+    FeedTab _active = FeedTab.forYou;
+
+That kills the six `_isFollowingTab ? x : y` ternaries at :380-383, :394,
+:449, and both branches of _loadMore.
+
+
+-----------------------------------------------------------------------
+STAYS UNTOUCHED
+-----------------------------------------------------------------------
+
+    :258-278   tab height / text-scale math
+    :280-320   _tabBar
+    :322-370   _comingSoon
+    :456-500   _tagChip
+    :502-600   build
+    :610-673   _FeedTabPill
+    widgets/post/post_card.dart
+
+
+-----------------------------------------------------------------------
+TALLY
+-----------------------------------------------------------------------
+
+~95 lines leave feed_screen.dart      673 -> ~500
+domain side lands at ~120 lines across 8 files
+
+Net: more code. Bought with testability, plus the two duplication bugs
+(Cut 4 mounted guard, Cut 6 regex recompile) disappearing.
+
+SUGGESTED FIRST SLICE: Cuts 4 + 5 -- the PostsService -> FeedRepository
+inversion plus the paging collapse. That is where the structure either
+proves itself or does not, and it is reversible.

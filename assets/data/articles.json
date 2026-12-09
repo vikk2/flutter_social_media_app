@@ -1,0 +1,332 @@
+[
+  {
+    "id": 1,
+    "title": "Getting Started with Flutter State Management",
+    "content": "State management is one of the first big decisions you'll make in a Flutter project...\n\nWe'll walk through setState, Provider, and Riverpod, and when each one actually makes sense for your app's size.",
+    "thumbnail_url": "assets/images/articles/article1.jpg",
+    "author_username": "vik1",
+    "author_avatar_url": null,
+    "created_at": "2026-07-20T10:00:00Z",
+    "like_count": 12,
+    "is_liked": false,
+    "view_count": 842,
+    "comments": [
+      {
+        "id": 1,
+        "author_username": "leng",
+        "author_avatar_url": null,
+        "content": "Great breakdown!",
+        "created_at": "2026-07-20T11:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "title": "Why We Chose Go + Fiber for Kaifinn",
+    "content": "When picking a backend stack for Kaifinn, performance and developer speed both mattered...\n\nHere's a look at our layered architecture and why it's scaled well so far.",
+    "thumbnail_url": "assets/images/articles/article2.jpg",
+    "author_username": "leng",
+    "author_avatar_url": null,
+    "created_at": "2026-07-18T09:00:00Z",
+    "like_count": 34,
+    "is_liked": true,
+    "view_count": 2140,
+    "comments": []
+  },
+  {
+    "id": 3,
+    "title": "Designing a Minimal Social Feed",
+    "content": "Minimal doesn't mean empty — it means every element earns its place...\n\nHere's how we approached spacing, typography, and motion for Kaifinn's feed.",
+    "thumbnail_url": "assets/images/articles/article3.jpg",
+    "author_username": "phea_ot_cute",
+    "author_avatar_url": "http://localhost:9000/uploads/avatars/1784627571.jpg",
+    "created_at": "2026-07-15T14:00:00Z",
+    "like_count": 8,
+    "is_liked": false,
+    "view_count": 531,
+    "comments": []
+  },
+  {
+    "id": 4,
+    "title": "Postgres Indexes That Actually Earn Their Keep",
+    "content": "An unused index is pure write overhead...\n\nWe walk through pg_stat_user_indexes, find the dead weight, and cover when a partial index beats a composite one.",
+    "thumbnail_url": "assets/images/articles/article4.jpg",
+    "author_username": "Vichea",
+    "author_avatar_url": null,
+    "created_at": "2026-07-14T08:30:00Z",
+    "like_count": 41,
+    "is_liked": false,
+    "view_count": 3070,
+    "comments": [
+      {
+        "id": 2,
+        "author_username": "vik1",
+        "author_avatar_url": null,
+        "content": "The partial index tip saved us a lot.",
+        "created_at": "2026-07-14T12:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "title": "Nuxt 4 Composables: Patterns Worth Copying",
+    "content": "Composables are where Nuxt apps either stay tidy or quietly rot...\n\nNaming, return shapes, and knowing when state belongs in a store instead.",
+    "thumbnail_url": "assets/images/articles/article5.jpg",
+    "author_username": "Liminh",
+    "author_avatar_url": null,
+    "created_at": "2026-07-12T16:45:00Z",
+    "like_count": 27,
+    "is_liked": true,
+    "view_count": 1685,
+    "comments": []
+  },
+  {
+    "id": 6,
+    "title": "JWT Auth Without the Footguns",
+    "content": "Most JWT bugs come down to three things: expiry, storage, and revocation...\n\nHere's the setup we landed on, and the shortcuts we regretted.",
+    "thumbnail_url": "assets/images/articles/article6.jpg",
+    "author_username": "leng",
+    "author_avatar_url": null,
+    "created_at": "2026-07-11T09:15:00Z",
+    "like_count": 63,
+    "is_liked": false,
+    "view_count": 4920,
+    "comments": [
+      {
+        "id": 3,
+        "author_username": "Nita",
+        "author_avatar_url": null,
+        "content": "Refresh token section is gold.",
+        "created_at": "2026-07-11T13:20:00Z"
+      },
+      {
+        "id": 4,
+        "author_username": "Dymond",
+        "author_avatar_url": null,
+        "content": "Bookmarked.",
+        "created_at": "2026-07-11T15:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "title": "Tailwind at Scale: Taming Utility Soup",
+    "content": "Long class strings aren't the problem — inconsistency is...\n\nExtracting component classes, and when @apply is the wrong answer.",
+    "thumbnail_url": "assets/images/articles/article7.jpg",
+    "author_username": "phea_ot_cute",
+    "author_avatar_url": null,
+    "created_at": "2026-07-10T11:00:00Z",
+    "like_count": 19,
+    "is_liked": false,
+    "view_count": 1230,
+    "comments": []
+  },
+  {
+    "id": 8,
+    "title": "Understanding Go Contexts",
+    "content": "context.Context shows up in nearly every Go signature, and it's often misused...\n\nCancellation, deadlines, and why you shouldn't stash values in there.",
+    "thumbnail_url": "assets/images/articles/article8.jpg",
+    "author_username": "Sambath",
+    "author_avatar_url": null,
+    "created_at": "2026-07-09T07:50:00Z",
+    "like_count": 52,
+    "is_liked": true,
+    "view_count": 3640,
+    "comments": []
+  },
+  {
+    "id": 9,
+    "title": "Image Uploads: Validate Before You Store",
+    "content": "Trusting a file extension is how you end up serving something unpleasant...\n\nSniffing content types, capping sizes, and generating safe filenames.",
+    "thumbnail_url": "assets/images/articles/article9.jpg",
+    "author_username": "vik1",
+    "author_avatar_url": null,
+    "created_at": "2026-07-08T14:10:00Z",
+    "like_count": 30,
+    "is_liked": false,
+    "view_count": 1975,
+    "comments": [
+      {
+        "id": 5,
+        "author_username": "leng",
+        "author_avatar_url": null,
+        "content": "We hit exactly this bug last month.",
+        "created_at": "2026-07-08T18:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "title": "A Practical Guide to Redis Caching",
+    "content": "Caching is easy until invalidation shows up...\n\nTTL strategy, cache stampedes, and what genuinely belongs in Redis.",
+    "thumbnail_url": "assets/images/articles/article10.jpg",
+    "author_username": "RaChit",
+    "author_avatar_url": null,
+    "created_at": "2026-07-07T10:25:00Z",
+    "like_count": 44,
+    "is_liked": false,
+    "view_count": 3310,
+    "comments": []
+  },
+  {
+    "id": 11,
+    "title": "Writing SQL Your Teammates Can Read",
+    "content": "Clever SQL is a maintenance bill you pay later...\n\nCTEs over nested subqueries, consistent aliasing, and commenting the tricky joins.",
+    "thumbnail_url": "assets/images/articles/article1.jpg",
+    "author_username": "Vichea",
+    "author_avatar_url": null,
+    "created_at": "2026-07-06T09:00:00Z",
+    "like_count": 22,
+    "is_liked": false,
+    "view_count": 1460,
+    "comments": []
+  },
+  {
+    "id": 12,
+    "title": "Dark Mode Without Regret",
+    "content": "Inverting colours is not dark mode...\n\nToken-based theming, contrast targets, and handling images that assume a light page.",
+    "thumbnail_url": "assets/images/articles/article2.jpg",
+    "author_username": "Nary",
+    "author_avatar_url": null,
+    "created_at": "2026-07-05T13:40:00Z",
+    "like_count": 37,
+    "is_liked": true,
+    "view_count": 2580,
+    "comments": [
+      {
+        "id": 6,
+        "author_username": "phea_ot_cute",
+        "author_avatar_url": null,
+        "content": "The contrast table is really handy.",
+        "created_at": "2026-07-05T17:30:00Z"
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "title": "Structuring a Go Project by Feature",
+    "content": "Folders named after layers age badly...\n\nWhy we group by feature — auth, posts, courses — and keep handler, service and repo together.",
+    "thumbnail_url": "assets/images/articles/article3.jpg",
+    "author_username": "leng",
+    "author_avatar_url": null,
+    "created_at": "2026-07-04T08:20:00Z",
+    "like_count": 58,
+    "is_liked": false,
+    "view_count": 4180,
+    "comments": []
+  },
+  {
+    "id": 14,
+    "title": "Pagination That Survives Real Data",
+    "content": "OFFSET works fine until page 400...\n\nKeyset pagination, stable sort keys, and what to return when rows shift mid-scroll.",
+    "thumbnail_url": "assets/images/articles/article4.jpg",
+    "author_username": "Sambath",
+    "author_avatar_url": null,
+    "created_at": "2026-07-03T15:05:00Z",
+    "like_count": 25,
+    "is_liked": false,
+    "view_count": 1720,
+    "comments": []
+  },
+  {
+    "id": 15,
+    "title": "Micro-interactions Worth the Effort",
+    "content": "A good transition tells you what just happened...\n\nWhich animations pull their weight, and which ones only slow people down.",
+    "thumbnail_url": "assets/images/articles/article5.jpg",
+    "author_username": "Nita",
+    "author_avatar_url": null,
+    "created_at": "2026-07-02T12:15:00Z",
+    "like_count": 16,
+    "is_liked": false,
+    "view_count": 990,
+    "comments": []
+  },
+  {
+    "id": 16,
+    "title": "Error Responses Your Frontend Can Use",
+    "content": "\"Something went wrong\" helps nobody...\n\nStable message IDs, consistent envelopes, and separating user-facing text from debug detail.",
+    "thumbnail_url": "assets/images/articles/article6.jpg",
+    "author_username": "vik1",
+    "author_avatar_url": null,
+    "created_at": "2026-07-01T10:45:00Z",
+    "like_count": 48,
+    "is_liked": true,
+    "view_count": 3890,
+    "comments": [
+      {
+        "id": 7,
+        "author_username": "RaChit",
+        "author_avatar_url": null,
+        "content": "Message IDs made our i18n so much easier.",
+        "created_at": "2026-07-01T14:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "title": "Soft Deletes: Worth It or Not?",
+    "content": "deleted_at looks harmless until every query needs to remember it...\n\nWhere soft deletes pay off, and where they just hide bugs.",
+    "thumbnail_url": "assets/images/articles/article7.jpg",
+    "author_username": "Dymond",
+    "author_avatar_url": null,
+    "created_at": "2026-06-30T09:30:00Z",
+    "like_count": 33,
+    "is_liked": false,
+    "view_count": 2260,
+    "comments": []
+  },
+  {
+    "id": 18,
+    "title": "Debugging Slow Endpoints Methodically",
+    "content": "Guessing is the slowest debugging strategy...\n\nTiming middleware, query logs, and narrowing down before you optimise anything.",
+    "thumbnail_url": "assets/images/articles/article8.jpg",
+    "author_username": "Heng Heng",
+    "author_avatar_url": null,
+    "created_at": "2026-06-29T16:00:00Z",
+    "like_count": 39,
+    "is_liked": false,
+    "view_count": 2870,
+    "comments": []
+  },
+  {
+    "id": 19,
+    "title": "Git Habits That Prevent Lost Work",
+    "content": "Branches are just labels, and labels can move...\n\nWhy reflog is your safety net, and small habits that keep commits reachable.",
+    "thumbnail_url": "assets/images/articles/article9.jpg",
+    "author_username": "Liminh",
+    "author_avatar_url": null,
+    "created_at": "2026-06-28T11:20:00Z",
+    "like_count": 71,
+    "is_liked": true,
+    "view_count": 5640,
+    "comments": [
+      {
+        "id": 8,
+        "author_username": "vik1",
+        "author_avatar_url": null,
+        "content": "Learned this one the hard way.",
+        "created_at": "2026-06-28T15:45:00Z"
+      },
+      {
+        "id": 9,
+        "author_username": "Nary",
+        "author_avatar_url": null,
+        "content": "git fsck saved me once too.",
+        "created_at": "2026-06-28T19:10:00Z"
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "title": "Shipping a Feature End to End",
+    "content": "The gap between \"works locally\" and \"shipped\" is where most time goes...\n\nA walkthrough from schema to endpoint to page, using our profile feed as the example.",
+    "thumbnail_url": "assets/images/articles/article10.jpg",
+    "author_username": "phea_ot_cute",
+    "author_avatar_url": null,
+    "created_at": "2026-06-27T08:00:00Z",
+    "like_count": 29,
+    "is_liked": false,
+    "view_count": 2015,
+    "comments": []
+  }
+]

@@ -1,0 +1,1587 @@
+KAIFINN — WORK SUMMARY
+Date: 2026-08-07
+Scope: backend (kaifinn-api), mobile (kaifinn_mobile), web (frontend/web)
+
+===============================================================================
+1. FIRST / LAST NAME
+===============================================================================
+The columns existed in tbl_users but nothing in the mobile stack used them.
+
+Root cause found: the API has two parallel packages, internal/web and
+internal/mobile. Only internal/web had the name fields wired up; the mobile app
+talks to /api/v1/mobile, so names were dropped on register and never returned.
+
+Backend (internal/mobile):
+  - auth/model.go, auth/repository.go: first_name/last_name on the user row and
+    on AuthRegisterRequest (required, max 70); INSERT and login SELECT updated.
+  - user/model.go, user/repository.go: added to UserProfile, UserPublicProfile,
+    UpdateProfileRequest; profile SELECT, public-profile SELECT and UPDATE.
+
+Mobile:
+  - models/user.dart: firstName / lastName + fullName getter (null when blank).
+  - services/user_service.dart: updateProfile sends first_name / last_name.
+  - services/auth_services.dart: register() takes and posts both names.
+  - screens/auth/signup_screen.dart: First/Last name fields (validated, max 70).
+    Body made scrollable — the fixed column no longer fit.
+  - screens/profile/edit_profile_screen.dart: First/Last name fields; sends only
+    what changed; an emptied field sends '' (the only way to clear a name).
+  - screens/profile/profile_screen.dart: full name shown under the username.
+
+NOTE: registration was previously broken against the current backend — the API
+required both names and the app never sent them.
+
+===============================================================================
+2. PROFILE SCREEN (mobile)
+===============================================================================
+  - Username + full name laid out under the avatar (a side-by-side version was
+    tried and rolled back on request).
+  - "Edit profile" moved from the app-bar icon into the follower/following row,
+    in the same slot the Follow button uses on other people's profiles.
+    _FollowProfileButton generalised to _HeaderPillButton (label + subdued).
+  - Follower / following counts are now tappable.
+  - Neumorphism applied to the edit-profile screen: fields became NeuInset
+    grooves, avatar extruded, save button swapped for NeuSubmitButton.
+
+===============================================================================
+3. KEYBOARD DISMISS ON SUBMIT (mobile)
+===============================================================================
+FocusScope.unfocus() added to every submit path:
+  login, signup (both only after validation passes, so a failed submit keeps the
+  keyboard up), completeProfile, edit profile, create post, discussion reply,
+  article comment. Articles search: return key now dismisses (TextInputAction
+  .search) since the list filters as you type.
+Also fixed: login screen overflowed by 33px — body made scrollable.
+
+===============================================================================
+4. FOLLOW LIST (mobile + web)
+===============================================================================
+Backend (both packages, follows/):
+  - Follower/following list rows now return first_name, last_name and
+    is_following — the last computed for the AUTHENTICATED VIEWER via EXISTS.
+    Needed server-side because the lists cap at 50 (followListLimit).
+
+Mobile — widgets/follow_list_sheet.dart (new):
+  - One modal bottom sheet, two tabs (Followers / Following), opening on the
+    tally you tapped. Per-tab caching, separate scroll positions.
+  - Neumorphic tab bar; profile's pill control extracted to widgets/neu_tabs.dart
+    (NeuTabBar / NeuTabPill) and shared with the profile screen.
+  - userGlass.png over the empty states.
+  - Row actions, own profile: Message + Unfollow (round icon buttons);
+    a follower not yet followed back gets a "Follow back" text pill.
+  - Row actions, someone else's profile: a single Follow / Following text pill.
+  - Unfollow always confirms. Your own row never shows buttons, and carries a
+    "You" chip beside the username instead.
+  - On someone else's list the order is: YOU first, then the people you already
+    follow, then the rest as the API gave them. Ordered once per load (and
+    re-ordered if your own identity arrives after the list) so rows don't jump
+    while you act.
+
+Web — components/FollowListModal.vue (new): same behaviour and rules; profile
+page stat tiles open it and refetch stats on close.
+
+===============================================================================
+5. SAVE A COURSE FOR LATER (mobile + web)
+===============================================================================
+Database: tbl_course_saves (user_id, course_id, soft delete, unique pair,
+partial indexes) — same conventions as tbl_follows / tbl_post_shares.
+
+Backend (both packages, courses/):
+  - POST /courses/:id/save          toggle, returns { saved }
+  - GET  /users/:id/courses         that profile's saved courses
+  - is_saved added to the catalogue and detail payloads (viewer-relative)
+
+Mobile:
+  - models/course.dart, services/course_services.dart (toggleSave,
+    getSavedCourses) + SavedCourseStore (shared state, cleared on logout).
+  - widgets/save_course_button.dart: bookmark icon button. Uses the exact Lucide
+    bookmark SVG via flutter_svg, filled when saved. Neumorphic toggle — raised
+    when unsaved, carved into the surface (NeuInset) while saved. Softened
+    shadow when unsaved so it doesn't ring over artwork.
+  - Shown ONLY on the course detail screen (removed from cards on request).
+
+Web:
+  - useCourses: toggleSave, fetchSavedCourses, shared `saved` state.
+  - components/SaveCourseButton.vue: same icon, same neumorphic toggle.
+  - Catalogue card: price pinned to the bottom (flex + mt-auto) so it lines up
+    across cards; title truncates to one line with a title tooltip.
+
+===============================================================================
+6. ENROLLMENT / PURCHASE (mobile + web)
+===============================================================================
+Database: tbl_course_enrollments (same shape as the saves table).
+
+Backend (both packages):
+  - POST /courses/:id/enroll   toggle, returns { enrolled, enrollment_count }
+  - GET  /users/:id/enrollments  that profile's enrolled courses
+  - The enrollment row and tbl_courses.enrollment_count move together in ONE
+    transaction; the decrement is GREATEST(... - 1, 0).
+  - is_enrolled added to the course detail payload.
+
+The control — EnrollSwipe (mobile widget / web component):
+  - Swipe-to-enrol: grooved neumorphic track, knob standing proud of it.
+    Commits past halfway, springs back short of it.
+  - Knob is moulded (gradient flips) and seats into the groove while dragged.
+  - The travelled part fills SOLID brand blue and is drawn OVER the label; a
+    second copy of the label in white is clipped to exactly that width, so words
+    turn white as the blue crosses them, letter by letter.
+  - Playful copy that changes with progress:
+      rest → "Slide to join · $29.99"      just moved → "Nice, keep sliding"
+      ~a third → "Keep going…"             past 3/4 → "Almost yours!"
+      committing → "Signing you up…"       enrolled → "You're in! 🎉"
+  - NO confirmation dialog (removed on request — the swipe is the deliberate
+    act). Once enrolled the control LOCKS; swiping back would read as a refund.
+
+Success dialog:
+  - Mobile: neuMessageDialog (new one-button variant of neuConfirmDialog, which
+    also gained an optional `tint`).
+  - Web: components/NeuSuccessDialog.vue.
+  - Both play a hand-authored Lottie (success_check.json — ring draws itself,
+    then a checkmark). Web: public/animations/. Mobile: assets/animations/.
+  - Copy kept short: "Purchase successful / Added to My courses." and
+    "Saved for later / Added to Saved for later."
+
+Placement:
+  - Mobile: price + swipe in a white bar pinned to the bottom of the detail
+    screen; the bar disappears once enrolled.
+  - Web: the price + save + swipe block hides once enrolled.
+  - Both: an "Enrolled" badge sits next to the course title instead.
+
+===============================================================================
+7. COURSES TAB ON THE PROFILE (mobile + web)
+===============================================================================
+  - Web profile page gained a Courses tab (Posts / Shares / Courses), matching
+    mobile's three tabs.
+  - The tab is split into TWO SECTIONS: "My courses" (enrolled; "Enrolled" on
+    someone else's profile) and "Saved for later", each with a count.
+  - Both sections SCROLL HORIZONTALLY, so a long list stays one row deep and
+    neither section pushes the other off screen.
+  - Cards in "My courses" show a ✓ Enrolled label INSTEAD of the price; saved
+    cards keep the price.
+  - Web: components/ProfileCourseCard.vue (new) carries the full card — meta
+    line and price — with an `owned` flag. Number formatting extracted to
+    app/utils/course.ts.
+  - Mobile: reuses CourseCard, which gained the same `owned` flag.
+  - Empty state (both apps) only when BOTH lists are empty.
+
+===============================================================================
+8. SMALLER FIXES
+===============================================================================
+  - pubspec.yaml: assets/animations/ was never declared, so the existing
+    Lottie.asset() loading animation on the course detail screen could not have
+    been loading. Added (needs a full restart, not hot reload).
+  - Web bug: the purchase success dialog was teleported from inside EnrollSwipe,
+    which the page unmounts on enrol — the dialog was destroyed in the same tick
+    it was raised. Ownership moved to the page.
+  - Mobile course detail: typography scaled down to match the rest of the app
+    (title 24→20/22, section 22→16, lesson rows 20/16→14.5/12.5, info pills
+    16→13.5); body made scrollable now that a fixed bar sits under it.
+  - The enroll swipe's groove floor is a hair below the white bar (#F1F4F9):
+    a groove's bottom-right wall is a white highlight and had nothing to lift
+    off pure white, so the channel read as flat.
+  - Emoji verified end to end (ZWJ, flags, skin tones) through the API and
+    Postgres. Simulator note: Mac emoji picker needs "Connect Hardware Keyboard"
+    off, or paste instead.
+
+===============================================================================
+OPEN ITEMS / KNOWN GAPS
+===============================================================================
+1. NO REAL PAYMENT. The UI says "Purchase successful", but the enroll endpoint
+   only writes a row and bumps the count. No payment provider, no transaction
+   record, no price captured at purchase time, no refund path. Since the confirm
+   dialog was removed, there is now NOTHING between a swipe and an enrollment.
+   Either wire in a provider or soften the wording before real users see it.
+
+2. Un-enrolling has no UI. The endpoint still toggles, but nothing calls it in
+   the un-enrol direction.
+
+3. The profile Courses tab is PUBLIC — anyone can see what you saved and bought.
+   Decide whether "saved" should be private (filter to isSelf).
+
+4. No dedicated entry point to your own courses. Reaching them is avatar →
+   profile → Courses tab, three steps, and the tab is not deep-linkable
+   (?tab=courses / an initialTab argument would fix that).
+
+5. Messaging does not exist. The Message button on follow-list rows shows
+   "Messaging is not available yet".
+
+6. Character-limit mismatch on bio and names: the clients count grapheme
+   clusters, the Go validator counts runes. An emoji-heavy bio can pass client
+   validation and be rejected by the server with a generic error.
+
+7. Web has no typechecker installed (nuxt typecheck needs vue-tsc); `nuxt build`
+   passing is the strongest check available.
+
+8. Course "lessons" on both detail screens are still placeholder data.
+
+VERIFICATION
+  - go build ./... clean; endpoints exercised live with curl on both
+    /api/v1/mobile and /api/v1/web prefixes; probe accounts and rows deleted.
+  - flutter analyze: no errors.
+  - nuxt build: clean.
+  - NOTHING has been run in the simulator or browser by me — every visual
+    change (neumorphic depth, the swipe, the hand-authored Lottie, rail card
+    widths) is unverified on a real display.
+
+
+Here's exactly what I changed for the phone testing — four files:
+
+1. kaifinn_mobile/lib/config/api_config.dart
+- Added a host constant (String.fromEnvironment('API_HOST', defaultValue: '192.168.1.182')).
+- baseUrl: http://localhost:9000/... → http://$host:9000/...
+- webBaseUrl: http://localhost:3000 → http://$host:3000
+
+2. kaifinn_mobile/ios/Runner/Info.plist
+- Added NSAllowsLocalNetworking = true inside the existing NSAppTransportSecurity dict. The localhost exception below it is untouched.
+
+3. kaifinn-api/.env (git-ignored, so not in any diff)
+- API_HOST: "127.0.0.1" → "0.0.0.0"
+- Added PUBLIC_BASE_URL=http://192.168.1.182:9000
+
+4. kaifinn-api/internal/{mobile,web}/upload/handler.go
+- The hardcoded http://localhost:9000/uploads/... now reads PUBLIC_BASE_URL, falling back to localhost:9000.
+- Added the os import.
+
+One thing to flag from that diff: the mobile upload handler also shows a logs.NewCustomLog line on the save-failure path as changed. That isn't from this round — it's an older uncommitted change already in your working tree. The repo has a lot of uncommitted work (62 files), most of it the feature work from this session, and some of it predating me.
+
+No database rows were written, and AndroidManifest.xml is untouched (you're on iPhone).
+
+For the feature work before this — names, follow list, saves, enrollment — SESSION_SUMMARY.txt in the mobile project has the full accounting.
+
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-08 — WEB ONLY (frontend/web)
+===============================================================================
+===============================================================================
+Scope: the course card, the courses page, the course detail page and the
+profile Courses tab. No backend, mobile or database changes.
+
+-------------------------------------------------------------------------------
+A. LEARNING PROGRESS ON THE CARD
+-------------------------------------------------------------------------------
+  - components/ProfileCourseCard.vue: a progress "tube" pinned to the BOTTOM of
+    the card (mt-auto, so the bars line up across a row whatever the title
+    height). Track + fill, animated width, role="progressbar" with aria values.
+    Above it a status line: "Not started" / "In progress" / "Completed" on the
+    left, the percentage on the right.
+  - types/api.ts: CourseListItem gained `progress?: number | null` (0-100).
+    OPTIONAL — the API does not send it yet (see open items). The card clamps
+    to 0-100 and defaults to 0, so every card currently reads "Not started 0%".
+
+-------------------------------------------------------------------------------
+B. CARD SIZE AND SHADOWS
+-------------------------------------------------------------------------------
+  - Rail cards 190px → 240px wide; card padding p-2 → p-2.5, body p-1.5/pt-2.5
+    → p-2/pt-3 to match the bigger frame.
+  - Two shadow bugs on the horizontal rails, both from `overflow-x-auto` (it
+    clips the CROSS axis too, so the neumorphic pair was being sliced):
+      1. The first card lost its top-left HIGHLIGHT (-4px -4px 10px needs ~14px
+         of room, the rail had 8px). Rails now bleed with -mx-4/px-4, and
+         md:-mx-6/md:px-6 clears the hover shadow (-7px -7px 16px, ~23px) at
+         widths where hover exists at all — below md the layout's only gutter is
+         px-4 and those are touch widths anyway.
+      2. Vertically, py-6 with -my-4 / -mt-2 -mb-4 for the same reason.
+  - The heading-to-rail gap looked wrong because Tailwind's `space-y-3`
+    (.space-y-3 > * + *) OUTRANKS the rail's own negative margin-top, so the
+    pull silently never applied and the shadow padding read as a gap. The rail
+    sections no longer use space-y; the rail carries -mt-2 -mb-4 itself.
+
+-------------------------------------------------------------------------------
+C. TABS ON THE COURSES PAGE
+-------------------------------------------------------------------------------
+  pages/courses/index.vue gained the profile's neumorphic tab control:
+    Discover (the existing catalogue, unchanged) | My courses | Saved
+  - The two personal shelves come from fetchEnrolledCourses / fetchSavedCourses
+    for the SIGNED-IN VIEWER, both in one Promise.all.
+  - Loaded on mount, not on tab switch, because Discover itself needs the
+    enrolled list to mark cards (see D).
+  - Skeleton grid while loading; distinct empty copy for signed-out, no
+    enrolments, and nothing saved, with a "Browse courses" button.
+
+-------------------------------------------------------------------------------
+D. "ENROLLED" MARKS — WHOSE OWNERSHIP, AND WHERE
+-------------------------------------------------------------------------------
+The rule settled on: the HEADING says what the profile's relationship to a
+course is; the CARD always speaks about the VIEWER's. Progress is only ever
+your own, so it appears only on the shelf you learn from.
+
+  - ProfileCourseCard props are now `owned` and `showProgress`:
+      owned + showProgress → badge, status line, progress tube
+      owned alone          → badge + "Go to course" (a price would read as
+                             still for sale)
+      neither              → price
+  - The badge is a white pill with a checkmark, top-left of the thumbnail, the
+    same on the catalogue card as on ProfileCourseCard.
+  - Where each lands:
+      Discover grid           badge + "Go to course" on owned cards
+      My courses tab          owned + showProgress (the tube)
+      Saved tab               owned when you are also enrolled; no tube
+      Related rail            owned when you are enrolled; no tube
+      Profile, own            enrolled rail owned + showProgress; saved rail
+                              owned when you are enrolled
+      Profile, someone else   both rails marked from YOUR enrolments (fetched
+                              separately — what they own says nothing about
+                              what you do), never showProgress
+
+-------------------------------------------------------------------------------
+E. RELATED COURSES ON THE DETAIL PAGE
+-------------------------------------------------------------------------------
+  - pages/courses/[id].vue: a "Related courses" rail at the bottom.
+  - There is NO recommendation endpoint, so it is ranked client-side off the
+    full catalogue: same instructor first, then not-yet-owned, then enrolment
+    count. Top 8, current course excluded.
+  - Fires after the course itself resolves and is not awaited, so it never
+    delays first paint. A stale-guard drops the result if you have navigated
+    on. A failure hides the rail rather than erroring the page.
+  - Purchased courses are KEPT in the rail (relevance, not sales) but marked
+    and ranked below unowned ones.
+
+-------------------------------------------------------------------------------
+F. OPEN ITEMS FROM THIS SESSION
+-------------------------------------------------------------------------------
+1. NO PROGRESS DATA EXISTS. Nothing in the Go API tracks lesson completion —
+   no lessons table, no progress field, and course "lessons" are still the
+   placeholder array on the detail page. Until that ships, every progress tube
+   renders 0% / "Not started". The UI reads `progress` off CourseListItem the
+   moment the API starts sending it.
+2. Related courses is derived from the whole catalogue in the browser. It will
+   not survive the catalogue growing, and same-instructor is the only real
+   signal the list payload carries (no category on CourseListItem). A
+   /courses/:id/related endpoint is the real fix.
+3. The "Enrolled" badge also shows on the profile's own My-courses rail, where
+   it duplicates the status line under it. Harmless, not yet decided.
+4. The featured banner rail at the top of Discover is NOT marked — an owned
+   course still shows its price there.
+5. The courses page sidebar ("Popular right now") stays visible on all three
+   tabs, including the personal ones.
+6. NOT RUN OR VIEWED. No dev server, no browser, and the project still has no
+   typechecker (see item 7 above) — every change this session is unverified on
+   a real display.
+
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-08 (cont.) — ARTICLES, END TO END
+===============================================================================
+===============================================================================
+Articles were the least-finished surface in the app: no backend module, no
+table, 300 lines of hardcoded mock in web/app/composables/useArticles.ts, a
+matching JSON fixture on mobile, and likes/comments that only mutated local
+state (the web composer attributed new comments to the literal string 'you').
+They are now real on both clients.
+
+-------------------------------------------------------------------------------
+G. DATABASE
+-------------------------------------------------------------------------------
+New, checked in under kaifinn-api/db/ — the repo had no SQL files at all before
+this, the schema having been applied by hand:
+  - 001_articles.sql — tbl_articles, tbl_article_likes, tbl_article_comments.
+  - 002_articles_seed.sql — the 20 mock articles, idempotent on re-run.
+
+Decisions worth knowing:
+  - The existing likes/ and comments/ modules are hard-bound to post_id
+    (NOT NULL, FK to tbl_posts), so articles carry their OWN like and comment
+    tables rather than those tables being widened into a polymorphic shape.
+  - like_count and comment_count are NOT columns. They are COUNT aggregate
+    joins, the way posts already does it. view_count IS a column, because it
+    is written on read rather than derived.
+  - created_by/updated_by/deleted_by are BIGINT, not the INTEGER the older
+    tbl_likes/tbl_comments use. This was a real bug, caught by curl: the insert
+    passes the same $1 for user_id and created_by, and Postgres refuses to
+    deduce one parameter as both bigint and integer (42P08). The like and
+    comment endpoints failed outright until the columns were widened.
+  - Authors are a FK to tbl_users now, so the mock's author_username strings
+    had to land on real accounts. Where the mock name exists it keeps it (leng,
+    phea_ot_cute, vik); the rest were invented people with no account, so they
+    are dealt round-robin across real users. THE DISPLAYED AUTHOR THEREFORE
+    DIFFERS FROM THE MOCK on about half the articles.
+  - The mock's like and comment counts were decoration and were NOT faked into
+    rows. Articles start with zero of both. view_count keeps the mock figure so
+    the "Top 5" list has something to sort by.
+
+-------------------------------------------------------------------------------
+H. BACKEND (both packages)
+-------------------------------------------------------------------------------
+internal/web/articles and internal/mobile/articles, mirroring courses/
+(route → handler → service → repository), registered in handler/handler.go:
+    GET    /articles                  list; no `content` (largest column, and
+                                      the list never shows it)
+    GET    /articles/:id              detail; bumps view_count as a side effect
+    POST   /articles/:id/like         toggle → { liked, like_count }
+    GET    /articles/:id/comments     oldest first — a discussion reads down
+    POST   /articles/:id/comments     returns the whole row, author included
+    DELETE /article-comments/:id      author only, enforced by the UPDATE's
+                                      WHERE user_id; 0 rows affected → error
+Also new: pkg/constants/article.go (10000-10005).
+
+  - A failed view bump does NOT fail the request — the reader already has the
+    article, and the count is not worth an error over.
+  - Empty lists return `[]`, not `null`. The older modules return null and make
+    every client write `?? []`; articles fixes that at the source.
+
+-------------------------------------------------------------------------------
+I. CLIENTS
+-------------------------------------------------------------------------------
+Web:
+  - useArticles.ts is now six api() calls, no mock.
+  - types/api.ts: Article split into ArticleSummary (list) and Article (adds
+    `content`); ArticleComment gained user_id/article_id/parent_id.
+  - articles/index.vue: search covers title and author only — the body is no
+    longer on the list payload.
+  - articles/[id].vue REWRITTEN. It was visibly unfinished next to the rest of
+    the app (raw grey utilities, no card, no skeletons). Now: design tokens,
+    card surfaces, comment skeletons, real optimistic like with rollback, real
+    comments, and delete offered only on your own comment (which the server
+    enforces independently).
+
+Mobile:
+  - models/article.dart: Article (list) + ArticleDetail (adds content), and
+    comments are their own list rather than riding on the article.
+  - services/articles_service.dart: rootBundle fixture → six http calls.
+  - article_detail_screen.dart: the local-only like and the 'you' comment are
+    gone, replaced by the same optimistic-with-rollback pattern as web, plus
+    delete on your own comments.
+  - NEW widgets/article_thumbnail.dart. The API stores one thumbnail path and
+    it is written for the web (/articles/article3.png, served from Nuxt's
+    public folder). The phone bundles the same artwork at
+    assets/images/articles/article3.jpg, so seeded paths resolve to the local
+    asset instead of a request to a host the phone may not reach. Anything else
+    is treated as a real URL, which is what an uploaded thumbnail will be.
+
+-------------------------------------------------------------------------------
+J. VERIFICATION
+-------------------------------------------------------------------------------
+  - go build ./... clean.
+  - Every endpoint exercised live with curl on BOTH prefixes: list (20),
+    detail (view count observed incrementing), like on/off/on (count tracked
+    1/0/1), comment create → list → delete → list. Probe accounts and every row
+    they created were deleted afterwards, and article 3's view count was reset
+    to its seeded value.
+  - nuxt build clean. flutter analyze clean (the 8 remaining issues are
+    pre-existing and in other files).
+  - NOT VIEWED IN A BROWSER OR SIMULATOR. The pages and screens compile and the
+    API behind them is proven, but no rendered pixel has been checked.
+
+-------------------------------------------------------------------------------
+K. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. NO WAY TO WRITE AN ARTICLE. Read, like and comment are real; there is no
+   create/edit/delete endpoint and no compose screen. Articles can only be
+   added with SQL.
+2. Articles have no category. The six category tiles on both list screens are
+   still decorative and filter nothing.
+3. Comment replies are storable but not reachable: parent_id exists on the
+   table, the model and the API, but neither client offers a reply control, so
+   every comment is top-level.
+4. kaifinn_mobile/assets/data/articles.json is now dead — nothing reads it.
+   Left in place rather than deleted.
+5. The list endpoint returns every article with no pagination. Fine at 20.
+6. view_count increments on every detail fetch, including your own repeat
+   visits and refreshes. No dedupe by viewer or session.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-08/09 (cont.) — MUSIC PLAYBACK, WEB ONLY
+===============================================================================
+===============================================================================
+The music tab was browse-only: rails of artwork, no audio element anywhere, no
+click handler on a song. It plays now. Web only — mobile's music screen is
+untouched and still browse-only.
+
+-------------------------------------------------------------------------------
+L. THE PLAYER
+-------------------------------------------------------------------------------
+web/app/composables/usePlayer.ts (new) — the app's one audio player.
+  - State is MODULE-LEVEL, not useState, for the same reason useConfirm's is:
+    it holds a live HTMLAudioElement, which has no place in the SSR payload,
+    and nothing can be playing while the server renders.
+  - ONE element for the whole app, created lazily on first play. Swapping src
+    on a single element is what lets playback survive navigation; a per-page
+    <audio> would be torn down with the page that owned it.
+  - playTrack(song, list) takes the list it came from as the queue, so next and
+    previous walk the run you clicked into. The queue wraps at both ends.
+    Previous restarts the track until you are 3s in, as every player does.
+  - A missing file does not wedge anything: the error listener stops playback
+    and flags the track, and the play() promise is caught so an autoplay
+    refusal never surfaces as an unhandled rejection.
+
+-------------------------------------------------------------------------------
+M. AUDIO SOURCE
+-------------------------------------------------------------------------------
+  - types/api.ts: Song gained `audio_url`.
+  - useMusic.ts: an audio() helper beside cover(), and a path on all 20 mock
+    songs. Files live in web/public/music/audio/ (README there explains the
+    naming).
+  - ONLY ONE TRACK HAS REAL AUDIO: sonmalai_kwan.mp3, supplied by the user.
+    Its duration_seconds was corrected to 186 from the invented 195 by reading
+    the file (afinfo). The other 19 paths 404 — the row shows "No audio file
+    yet" and the player stops rather than hanging.
+  - Note: a missing file does not 404 cleanly. Nuxt hands unknown paths to the
+    app router, which redirects to /login, so <audio> receives an HTML page and
+    fails on decode instead. Same outcome, different route.
+
+-------------------------------------------------------------------------------
+N. WHERE THE PLAYER LIVES — three iterations, on request
+-------------------------------------------------------------------------------
+  1. A fixed bottom bar (MusicPlayerBar.vue). DELETED.
+  2. Moved into the NAVBAR, between the search box and UserMenu
+     (NavMusicPlayer.vue), as a pill with everything inline.
+  3. Settled shape: the pill carries artwork, title over artist, and the
+     transport; a dropdown carries the full set. The layout reserves nothing at
+     the bottom of the page any more.
+
+The pill:
+  - FIXED WIDTH (md:w-80) from md up, where the text shows. Not a max-width:
+    the navbar must not reflow every time the song changes. The text column is
+    flex-1 and truncates into whatever the controls leave (~114px).
+  - Below md the text is hidden and the pill shrinks to its controls.
+
+The dropdown:
+  - Artwork-led: a 184px square cover, centred, with title/artist/album beneath
+    it, then seek with timestamps, transport, and volume.
+  - Volume has an icon at BOTH ends: mute at zero (toggleMute, so a second
+    click restores the level rather than losing it) and full volume at the far
+    end, disabled once there is nowhere left to go.
+  - Uses shadow-popover, not shadow-pop, matching every other dropdown in the
+    app — the config's own note says a directional neumorphic shadow on a
+    floating panel reads as a smudge.
+  - Shares useExclusiveMenu with the user/post/share menus, so only one is ever
+    open. Click-outside and Escape close it.
+
+-------------------------------------------------------------------------------
+O. THE SEEK INTERACTION (the fiddly part)
+-------------------------------------------------------------------------------
+At rest the progress is a 3px hairline running the full width of the pill's
+bottom edge, flush into the corners (the pill is overflow-hidden so it follows
+the radius). Point at it and GSAP lifts it 18px into the middle of the pill,
+thickens it to 6px, pulls it in to 10px gutters, fades in a knob and the
+elapsed/total labels, and blurs the pill's content behind it.
+
+Four separate bugs were fixed getting there, all worth remembering:
+
+  1. FLICKER LOOP, hover target. Growing the hover zone by moving it slid it
+     out from under the pointer → un-hover → drop → re-hover, forever. The hit
+     area now stays ANCHORED to the bottom edge and only grows upward.
+  2. FLICKER LOOP, layout. The timestamps originally REPLACED the artist line;
+     the swap changed the text column's width, which resized the row, which
+     moved the seek. A fixed-width column fixed the flicker but left dead space
+     that pushed the transport off centre, so the fix is that the pill's
+     timestamps are ABSOLUTELY POSITIONED — out of flow entirely, they cannot
+     affect any width. (They now ride the ends of the lifted bar instead.)
+  3. TRANSPORT UNREACHABLE. The lifted hit area was tall enough to cover the
+     bottom half of the play/prev/next buttons — clicks landed on the seek, and
+     moving toward a button kept re-arming the lift. The hit area now stops at
+     the TOP OF THE BAR (LIFT + 6 = 24px); above that line the pointer is out,
+     the bar drops, and the controls are free.
+  4. TRIGGERING ON THE WAY PAST. Hover intent both ways: 140ms before lifting
+     (so crossing the strip toward a button never arms it) and 120ms before
+     dropping (the hit area resizes under the pointer, and a pointer resting on
+     the moving boundary would otherwise leave and re-enter forever).
+     pointerdown skips the wait — pressing IS the intent — and latches the bar
+     up via a one-shot window pointerup, so dragging past the pill's edge does
+     not drop it mid-drag.
+
+prefers-reduced-motion collapses every duration to 0; the control behaves
+identically, it just does not animate.
+
+-------------------------------------------------------------------------------
+P. MUSIC PAGE
+-------------------------------------------------------------------------------
+Trending song rows are buttons now: the artwork carries a play/pause scrim on
+hover (permanent on the loaded track), the title turns brand-coloured, and the
+duration is replaced by a small equaliser while playing. Clicking passes the
+whole trending list as the queue.
+
+-------------------------------------------------------------------------------
+Q. VERIFICATION
+-------------------------------------------------------------------------------
+  - nuxt build clean after every change.
+  - The built server renders /music without an SSR error (it 302s to /login,
+    which is the app's auth gate, not a failure).
+  - /music/audio/sonmalai_kwan.mp3 serves 200, audio/mpeg, all 3,109,157 bytes.
+  - NOT HEARD, NOT SEEN. No browser, no logged-in session. Every visual and
+    behavioural claim above about the pill, the dropdown and the lift animation
+    is unverified on a real display — including whether audio actually decodes
+    and plays.
+
+-------------------------------------------------------------------------------
+R. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. 19 of 20 tracks have no audio file. Drop mp3s in web/public/music/audio/ and
+   point the track's audio_url at them; no code change needed.
+2. NO MUSIC BACKEND. useMusic.ts is still entirely mock — albums, Khmer albums
+   and trending songs are hardcoded arrays behind a setTimeout, and the song
+   TITLES and DURATIONS are invented placeholders (except SONMALAI). There is
+   no internal/web/music module.
+3. Albums are not clickable and there is no album detail route — an album has
+   no track listing in the mock, so there is nothing to queue.
+   [CLOSED 2026-08-09 — see section S. Still a modal, not a route, and the
+   tracklists are invented padding.]
+4. The hero carousel's four slides are hardcoded in the page, not in useMusic.
+5. The two album rails are duplicated markup differing only by their array.
+6. Nothing persists: reloading loses the queue and the position.
+7. Mobile has no player at all. The music screen there is still browse-only.
+8. The panel's close button is currently commented out in the working copy,
+   leaving usePlayer's stop() unreachable from the UI (onStop is flagged
+   unused). Left as-is — it looked like a deliberate in-progress edit.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-09/10 — ALBUM MODAL (web) + VIDEO UPLOADS (web + backend)
+===============================================================================
+===============================================================================
+Two unrelated pieces of work. The first closes open item R3 above; the second
+is the first change to the Go API since the articles session.
+
+-------------------------------------------------------------------------------
+S. ALBUM TRACKLIST MODAL (web only)
+-------------------------------------------------------------------------------
+components/AlbumModal.vue (new). Both album rails on pages/music/index.vue —
+Best Khmer Albums and Best Albums — are now buttons that open it; the <article>
+wrappers became <button> with an aria-label. The page holds `openAlbum`, and the
+modal is v-if'd so it refetches per open rather than holding a stale listing.
+
+Behaviour follows the trending rows and FollowListModal:
+  - Teleported to body, backdrop click and Escape close it.
+  - Clicking any row queues THE WHOLE ALBUM, so next/previous walk the tracklist.
+  - Row states match the music page: the track number swaps to a play/pause
+    glyph on hover, the loaded track goes brand-coloured, a pulsing equaliser
+    replaces the duration while playing, and a missing file reads "No audio
+    file yet".
+  - Header carries cover, title, artist, an icon-only play button and
+    "N songs · duration"; the tracklist has pt-4 clearing it.
+
+THE HEADER BACKGROUND is a solid colour sampled from the artwork, arrived at
+after trying a blurred-cover backdrop first (rejected — "do the solid color"):
+  - dominantColor() draws the cover into a 32x32 canvas, drops transparent /
+    near-black / near-white pixels, buckets the rest by 4-bit-per-channel
+    (256 levels → 16, so near-identical pinks merge), and scores each bucket
+    count × (1 + saturation × 2). The saturation weight is the point: the most
+    COMMON colour on a cover is usually a muted background, so pure area
+    counting returns beige where the album reads as pink.
+  - The winner is darkened only if its relative luminance exceeds a cap, by
+    scaling all three channels equally (preserves hue, drops brightness).
+    The cap was raised twice on request: 0.32 → 0.45 → 0.58. At 0.58 most
+    covers pass through untouched, and white-on-colour contrast is ~3.3:1, so
+    the secondary text was bumped to white/85 and white/90 to compensate.
+    THIS IS THE CEILING for white text; going brighter needs dark ink on light
+    covers instead, switched on the luminance value that is already computed.
+  - Canvas reads never taint (covers are same-origin) but the call is wrapped
+    anyway; failure and coverless albums both fall back to the deterministic
+    gradient, and the swap is a 500ms colour transition.
+  - An earlier fade-to-surface at the panel's bottom edge was REMOVED on
+    request — the header is a flat block with a hard edge against the list.
+
+useMusic.ts gained fetchAlbumSongs(album), same mock-with-setTimeout shape as
+the other fetchers. It takes the album object, not an id, because the mock has
+no lookup table.
+
+  !! PLACEHOLDER TRACKLISTS. No per-album listing was ever supplied. An album
+     collects whatever trending songs name it, then PADS OUT to 6-9 rows with
+     invented titles from a fixed array, deterministic off album.id so SSR and
+     client agree. Padding ids start at 10,000 to stay clear of the mock songs
+     in the player queue, and every padded track has audio_url: null. Delete
+     the padding when a real endpoint lands — only a couple of albums have
+     genuine rows today.
+
+Comments were stripped from AlbumModal.vue at the user's request ("no comment
+on code"), which is why that one file reads bare next to the rest of the app.
+
+-------------------------------------------------------------------------------
+T. VIDEO IN POSTS (web + backend)
+-------------------------------------------------------------------------------
+Posts could only carry photos. They now carry clips through the SAME endpoint,
+the same `image_urls` request field and the same `images` column — no schema
+change, no new route.
+
+Web:
+  - utils/media.ts: isVideo(path) beside mediaUrl(), matching on extension
+    (.mp4/.m4v/.mov/.webm/.ogv) and tolerating query strings. Extension is the
+    ONLY signal available — see the open item below.
+  - useUpload.ts: uploadPostMedia(file), one place to redirect if photos and
+    clips ever split endpoints.
+  - CreatePostModal.vue: the two parallel arrays (files + previews) became one
+    Attachment[] carrying file, object URL and an isVideo flag off the MIME
+    type, so ordering and revocation cannot drift. Video previews render as a
+    muted <video> with a play badge. Clips over MAX_VIDEO_MB (100) are rejected
+    at SELECTION time with an inline message — the rest of the same selection
+    still goes through. accept="" now mirrors the API's allowlist exactly.
+  - PostImages.vue: clips render as <video> in the thumb grid, which paints
+    their first frame as a free poster (no server-side thumbnailing), with a
+    play badge. The viewer plays them with native controls and autoplay, KEYED
+    BY SRC so stepping between two clips reloads the element instead of leaving
+    the old one playing under a new src. Rotate buttons and the r/R shortcuts
+    are hidden for video; arrows and Escape still work.
+
+Backend — TWO fixes, and the upload handler was not one of them:
+  1. router/router.go: fiber.New(fiber.Config{}) meant BodyLimit fell to Fiber
+     v3's DefaultBodyLimit of 4MB, which a few seconds of phone footage clears.
+     THIS, not MIME validation, was the actual blocker. Now BodyLimit:
+     maxUploadSize (100MB), matching MAX_VIDEO_MB in the composer.
+  2. internal/web/upload/handler.go: there was NO extension check at all — the
+     handler saved any file under its original extension, and router.go serves
+     ./uploads statically from the API origin, so an uploaded .html or .svg
+     would have run as script there. Added allowedUploadExts (jpg/jpeg/png/gif/
+     webp/heic + mp4/m4v/mov/webm) returning 400 unsupported_file_type, which
+     also makes video an explicit contract rather than an accident.
+
+Not touched, deliberately:
+  - internal/mobile/upload/handler.go has the same missing allowlist AND names
+    files by timestamp alone (no UUID), so concurrent multi-file uploads can
+    collide and overwrite. It shares the now-raised global body limit.
+  - internal/web/posts/model.go: ImageURLs validates max=10,dive,url, which
+    video URLs satisfy unchanged.
+
+-------------------------------------------------------------------------------
+U. VERIFICATION
+-------------------------------------------------------------------------------
+  - nuxt build clean after every change; go build ./... clean.
+  - NOT RUN, NOT VIEWED. No dev server, no browser, no upload attempted. The
+    sampled header colour, the tracklist layout, whether a real .mp4 survives
+    the round trip, and whether the first-frame poster paints are all
+    unverified on a real display.
+  - Worth checking first: restart the API, post a ~20MB .mp4, confirm the
+    thumbnail paints and the viewer plays it.
+
+-------------------------------------------------------------------------------
+V. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. NO media_type FIELD. Video rides in image_urls/images with photos, so every
+   consumer infers type from the filename. A column is the real fix; until
+   then, an extensionless or signed URL would be treated as an image.
+2. Album tracklists are invented padding (see the !! block in S). R2 above
+   still stands — there is no internal/web/music module at all.
+3. No video compression, no duration cap, no poster generation. A 99MB clip
+   uploads as-is and the feed downloads metadata for every thumb on screen.
+4. MOBILE STILL CANNOT POST VIDEO, and its upload handler keeps the collision
+   bug and the missing allowlist described in T.
+5. The two album rails on the music page are still duplicated markup (R5),
+   now duplicated as buttons rather than articles.
+6. AlbumModal is the one component in the web app with no comments.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-10 — THE POST MEDIA BLOCK, WEB ONLY
+===============================================================================
+===============================================================================
+Follows straight on from T. Video could be posted, but it was still displayed
+as a 64px tile with the browser's default player behind it. The whole media
+block was reworked. No backend, mobile or database changes.
+
+-------------------------------------------------------------------------------
+W. components/PostVideo.vue (new) — a hand-built player
+-------------------------------------------------------------------------------
+Replaces `<video controls>` everywhere in the post surfaces. One component,
+two variants (`card` | `viewer`) plus a fullscreen state that overrides both.
+
+  - Resting state is the whole frame as one target with a bare white play
+    triangle, no circle, carrying its own drop-shadow so it holds against a
+    bright frame. Hover lightens it to brand and scales it slightly.
+    fill="currentColor" is load-bearing — a hardcoded #ffffff ignores every
+    text-* class and the hover colour silently does nothing.
+  - Control bar floats in an upward black gradient, not a solid bar: play,
+    volume, elapsed/duration pushed right, fullscreen. Auto-hides after 2.2s
+    of pointer stillness while playing; ALWAYS visible when paused or
+    scrubbing.
+  - Seek rail is a 4px line that thickens to 6px under the pointer, with a
+    knob that fades in. Its hit area is a padded strip far taller than the
+    visible rail, and the drag uses POINTER CAPTURE so pulling past the card's
+    edge doesn't drop the scrub.
+  - Volume slider is 0-width until the button group is hovered, then 64px. A
+    permanent slider crowds a narrow card.
+  - Keyboard (frame is focusable): space/k toggle, arrows ±5s, m mute, f
+    fullscreen. IN `viewer` THE ARROWS RETURN EARLY without preventDefault, so
+    the lightbox's own listener keeps them for stepping between attachments —
+    both listeners fire on the same keydown otherwise.
+  - Time display reuses formatTime() from usePlayer.ts rather than a copy.
+
+THE BLURRED BACKDROP is a second copy of the same clip, muted and
+pointer-events-none, scale-110 + blur-2xl + saturate-150 behind the contained
+video, so a vertical clip sits on its own colours instead of a black slab. It
+is STATIC (the first frame), not synced to playback — keeping two elements in
+step needs a timeupdate loop and looks cheap when it drifts.
+
+  - `card`: clamped ratio (1.1 – 16/9), max-h-360px, backdrop on.
+  - `viewer`: inline-flex hugging the clip's natural shape, backdrop OFF (the
+    lightbox has its own scrim).
+  - Fullscreen overrides both: h-screen/w-screen, video absolute inset-0
+    object-contain, backdrop back on. Without that override the viewer variant
+    put the clip in the TOP-LEFT CORNER with the rest of the screen black —
+    its `inline-flex` root became the whole screen while the video kept its
+    90vh/90vw cap as a flex child.
+
+-------------------------------------------------------------------------------
+X. PostImages.vue — three ways to show a post's media
+-------------------------------------------------------------------------------
+  1. ONE CLIP AND NOTHING ELSE (`soleVideo`): the clip is the post, so it
+     plays inline at full card width. No lightbox — native controls carry
+     fullscreen.
+  2. ANY ATTACHMENT CLICKED in a mixed post: opens IN PLACE at full width
+     rather than in the lightbox, tracked by `expandedIndex` (a position, so
+     video and image share one path).
+       - video → PostVideo, keyed by src, autoplay
+       - image → h-auto w-full, NOTHING CROPPED, no height cap: the card grows
+         to the picture's own proportions. Clicking it opens the lightbox for
+         zoom/rotate.
+       - a "Back" pill (top-left, above the player's controls), prev/next
+         arrows on the side edges clear of the play button and seek bar, a
+         "2 / 4" counter top-right, and a 56px FILMSTRIP of every attachment
+         underneath with the open one ringed in brand.
+  3. THE "+N" OVERFLOW TILE still goes straight to the lightbox — it means
+     "show me everything" whatever sits under it.
+
+-------------------------------------------------------------------------------
+Y. THE THUMB GRID BUG — worth remembering
+-------------------------------------------------------------------------------
+Tiles touched and overlapped no matter what the gap was set to. Two blind
+fixes missed it; the Vue DevTools inspector settled it in one step by showing
+the class list as `grid w-fit grid-cols-4 gap-4` — the gap WAS applied.
+
+  Cause: `grid-cols-4` compiles to repeat(4, minmax(0, 1fr)). That 0 minimum
+  lets each track shrink BELOW the tiles' fixed 128px. Four tracks and three
+  gaps inside the modal's ~472px meant tracks of ~106px, so track 2 began
+  before track 1's tile ended and the tiles overlapped. Raising the gap made
+  it strictly WORSE — wider gaps leave less room per track.
+
+  Fix: `flex w-fit flex-wrap`. Tiles are fixed-size and capped at MAX_THUMBS,
+  so a flex row needs none of the track maths.
+
+Also from the same hunt:
+  - Tile rings are now ring-INSET. Tailwind's ring is an outward box-shadow,
+    so hover:ring-2 on neighbours ate 4px of an 8px gap and read as touching.
+  - <video>/<img> inside a tile are absolutely positioned. A <video> reports
+    an intrinsic 300x150 before metadata lands and would otherwise inflate its
+    own tile out of line with the photos beside it.
+  - PostImages gained a `spacious` prop (gap-2 default, gap-2.5 in the modal)
+    rather than widening the gap everywhere. PostModal.vue passes it.
+
+-------------------------------------------------------------------------------
+Z. VERIFICATION
+-------------------------------------------------------------------------------
+  - nuxt build clean after every change.
+  - The ONLY thing confirmed on a real display this session is the thumb-grid
+    overlap, via the DevTools dump the user pasted. Everything else — the
+    player chrome, the seek lift, the blurred backdrop, fullscreen, the
+    expanded view and its filmstrip — is still unviewed by me. The user has
+    been reviewing in the browser as we went and signed off on the video-only
+    card, the fullscreen blur and the spacing.
+  - The open items in V still stand unchanged.
+
+-------------------------------------------------------------------------------
+AA. OPEN ITEMS FROM THIS SESSION
+-------------------------------------------------------------------------------
+1. The expanded photo has NO HEIGHT CAP, by request. A tall portrait makes a
+   long card. max-h-[70vh] is a one-line change but would letterbox.
+2. The blurred backdrop is a second decode of the same file. Two <video>
+   elements per clip, and the feed pulls metadata for every thumbnail on
+   screen. No poster frames, no lazy attach.
+3. Expanded state is per-component and resets on any re-render of the post
+   card; nothing remembers which attachment you had open.
+4. The lightbox and the expanded view now do overlapping jobs. Photos can be
+   reached two ways (expand, then click through to the lightbox) and the only
+   thing the lightbox still adds is rotate and the dimmed full-screen scrim.
+5. MOBILE IS UNTOUCHED — none of this exists there, and its post card still
+   shows photos only.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-10 (cont.) — LINK PREVIEWS, END TO END
+===============================================================================
+===============================================================================
+A post naming a URL showed it as plain text. It now carries an Open Graph card.
+First backend feature since articles: new table, new package, new endpoint.
+Web only on the clients — mobile is untouched.
+
+-------------------------------------------------------------------------------
+AB. DATABASE — db/003_post_links.sql (APPLIED)
+-------------------------------------------------------------------------------
+tbl_post_links, post_id as PRIMARY KEY (one card per post, however many URLs
+the text names), url NOT NULL, then title/description/image_url/site_name all
+nullable, plus the usual created_by/at audit columns as BIGINT (same 42P08
+reason as tbl_articles).
+
+  - A separate table, not columns on tbl_posts, matching tbl_post_images: most
+    posts carry no link and those five wide fields would sit empty on every row.
+  - THE METADATA IS A SNAPSHOT taken at post time, not a live view. A page
+    retitled later does not change an old post, and the feed renders without
+    fetching third-party sites per card.
+  - Applied to the dev database this session (BEGIN/CREATE TABLE/COMMIT) and
+    verified with \d. THIS IS THE ONLY MIGRATION IN db/ THAT HAS BEEN RUN BY
+    ME — 001/002 predate this session.
+
+-------------------------------------------------------------------------------
+AC. pkg/unfurl — reading a stranger's URL from inside the network
+-------------------------------------------------------------------------------
+Fetch(url) returns {URL, Title, Description, ImageURL, SiteName}. og:* wins,
+twitter:* and <title>/<meta name=description> are the fallbacks, a relative
+og:image is resolved against the final URL, and the hostname stands in for a
+missing og:site_name.
+
+THIS IS AN SSRF SURFACE and is written that way:
+  - The DIALLED IP is checked, not the hostname — a net.Dialer Control hook
+    refuses loopback, private, unspecified, link-local (which is what covers
+    169.254.169.254 cloud metadata) and multicast. Checking at dial time is
+    what makes it survive redirect chains AND DNS rebinding between the check
+    and the connection; checking the hostname up front would not.
+  - http/https only, enforced again on every redirect; 3 redirects; 8s request
+    and 4s dial timeouts; body truncated; non-text/html never read at all.
+
+THE BUG WORTH REMEMBERING: the first version capped the read at 512KB, which
+"is obviously plenty for a <head>". YouTube's og:image sits at BYTE 701,324 —
+its head is ~700KB of inline JSON — so a YouTube link stored a row with a null
+title and null image while the fetch itself reported success. The giveaway was
+site_name holding the hostname: that fallback only runs if parse() ran, so the
+fetch had worked and the parse had found nothing.
+  Fixed by raising the cap to 2MB AND switching html.Parse for an
+  html.NewTokenizer loop that stops at </head> (or <body>). Building a document
+  tree for a megabyte of page body to read six tags is wasted work on exactly
+  the pages that need the big limit; a well-built page still costs a few KB.
+
+-------------------------------------------------------------------------------
+AD. API
+-------------------------------------------------------------------------------
+  GET /api/v1/web/link-preview?url=...   internal/web/links, behind the session
+                                         middleware — this makes the server
+                                         fetch a URL on request, which is not
+                                         left open to anonymous callers
+  POST /posts/create                     gained link_url (omitempty,url)
+
+THE TRUST BOUNDARY: create takes ONLY the URL and re-reads the page itself. The
+composer's preview is never what gets stored, so a client cannot post someone
+else's link under a title of its own choosing.
+
+  - An unreadable page still stores the URL with null metadata: the author
+    asked for the card, and a bare link with its host beats dropping it.
+  - A failure attaching the link NEVER fails the post — the text and images are
+    already committed.
+  - Read side mirrors getImagesForPost: a per-post getLinkForPost in all four
+    read paths, rather than widening the four big feed queries.
+  - New: pkg/constants/link.go (10100-10101).
+
+-------------------------------------------------------------------------------
+AE. WEB
+-------------------------------------------------------------------------------
+  - useLinks.ts: findUrls(text) (all URLs, in order, deduped) with
+    findFirstUrl on top of it, and fetchLinkPreview with a per-page cache, so
+    switching between links already read costs nothing.
+  - LinkPreviewCard.vue: TWO LAYOUTS. Hero — full-width image at
+    aspect-[1.91/1], the ratio OG images are authored at (1200x630), so
+    object-cover has almost nothing to crop and the card scales with its
+    column instead of holding one pixel height everywhere. Compact — a row
+    with a square 80/96px thumbnail, used when the post ALSO carries media,
+    because two big pictures on one card compete and the author's own media
+    should win. Driven by the post (:compact="!!post.images?.length"), not by
+    a choice. The description is stored but NOT rendered, on request.
+  - PostText.vue: URLs in the body are now links. The hashtag regex became one
+    alternation matching a URL or a hashtag in a single pass — scanning
+    separately would pull the #fragment out of a URL as its own tag. Trailing
+    punctuation is trimmed off the address and pushed back as prose, matching
+    findUrls, so what is linked and what is previewed never disagree.
+    @click.stop, or following a link would also open the post modal.
+  - CreatePostModal.vue:
+      * URLs TURN BLUE AS YOU TYPE. A textarea cannot colour part of its own
+        value, so the text is drawn twice: the real field underneath with
+        text-transparent + caret-ink, and a mirror div above it
+        (pointer-events-none) carrying the highlight. Both wear the .input
+        class so padding, font and wrapping match exactly — any difference
+        shows up as the caret drifting off the letters. Scroll is synced, and
+        a trailing zero-width space keeps the mirror from stopping one line
+        short of the caret.
+      * Several links → a row of HOST CHIPS above the card picks which one is
+        previewed (the first is only the default). Only shown when there is
+        more than one, and switching is instant off the cache.
+      * The card's × turns the preview OFF (previewOff, kept separate from the
+        selection so turning it back on remembers the link). The URL still
+        posts and still links out — it drops the card, not the link.
+      * Media/link blocks are indented to pl-[4.5rem] to line up with the
+        textarea: p-5 + the 40px avatar + gap-3.
+
+-------------------------------------------------------------------------------
+AF. VERIFICATION
+-------------------------------------------------------------------------------
+  - go build ./... clean; nuxt build clean.
+  - THE UNFURLER IS PROVEN AGAINST LIVE PAGES: a throwaway test (written, run,
+    deleted) pulled the real title, site name and og:image from YouTube and
+    from GitHub after the tokenizer fix.
+  - The migration was applied and \d verified.
+  - The user confirmed the card renders in the browser ("it is working now").
+  - NOT VERIFIED BY ME: every layout claim above — the two card layouts, the
+    typing highlight, the chips, the indentation. Nothing rendered has been
+    seen on a display by me.
+
+-------------------------------------------------------------------------------
+AG. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. /link-preview HAS NO RATE LIMIT. It is authenticated and refuses private
+   addresses, but a signed-in caller can still make the server issue arbitrary
+   outbound GETs to public hosts as fast as it likes — usable for probing or
+   as a traffic amplifier. A per-user limit is the obvious next step.
+2. NO CACHE ACROSS REQUESTS OR POSTS. useLinks caches per page load only, so
+   ten people posting the same article fetch it ten times, and every composer
+   session re-fetches. The unfurl result is a natural fit for Redis, which the
+   app already runs.
+3. Preview images are HOTLINKED straight from the third-party host, so the
+   reader's browser announces itself to that site, and a dead image host means
+   a dead card. A proxy/cache through /uploads would fix both.
+4. POSTS MADE BEFORE THE 2MB FIX keep their empty snapshot — post 65 (a
+   YouTube link) has a null title and image. Snapshots are never refreshed,
+   so those rows need deleting or updating by hand.
+5. `description` is collected and stored but nothing renders it.
+6. ONE CARD PER POST, enforced by the primary key. Several links means the
+   author picks one; there is no multi-card layout.
+7. Editing a post cannot change its link — there is no edit endpoint at all.
+8. MOBILE HAS NONE OF THIS: no /link-preview on the mobile prefix, no link
+   field on its post model, and its composer does not detect URLs.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-10/11 (cont.) — YOUTUBE, THE AUTHOR HEADER, AND EDITING POSTS
+===============================================================================
+===============================================================================
+
+-------------------------------------------------------------------------------
+AH. YOUTUBE ANSWERS 429 — pkg/unfurl/youtube.go (new)
+-------------------------------------------------------------------------------
+A pasted youtu.be link produced a card with no thumbnail. The API log said it
+plainly: `could not unfurl "https://youtu.be/...": upstream returned 429`.
+YouTube had decided we were a scraper, which we were — downloading a 1.2MB
+watch page to read six tags, repeatedly.
+
+  - YouTube URLs (youtube.com, m., music., youtu.be) now go to its OEMBED
+    endpoint instead: https://www.youtube.com/oembed?format=json&url=...
+    A few hundred bytes, no throttling, and it carries the title, the uploader
+    and the thumbnail — which is everything the card renders.
+  - oEmbed hands back hqdefault.jpg (480x360, 4:3, black bars baked in for a
+    widescreen video). The code rewrites it to maxresdefault.jpg (1280x720, no
+    bars) but ONLY after a HEAD confirms that file exists, because not every
+    video has one.
+  - Any failure — private, deleted or age-gated video — falls through to the
+    ordinary page scrape, so nothing is lost.
+  - Verified live: youtu.be/kZfz5UlsHlQ → "DARLING, I (Official Video)" +
+    maxresdefault, and the earlier watch?v= link likewise.
+
+Also fixed, and the more general lesson: useLinks CACHED FAILURES. A null from
+a slow or throttled host was remembered for the life of the page, so a link
+that failed once could not be previewed again until a full reload — long after
+the cause was gone. Only successful previews are cached now.
+
+-------------------------------------------------------------------------------
+AI. THE AUTHOR HEADER — hover and click were both too big
+-------------------------------------------------------------------------------
+The header was ONE NuxtLink with `flex-1` wrapped around the avatar, the
+username AND the timestamp. So the whole strip — including the empty space
+beside a short name — previewed the author on hover and navigated on click.
+
+  - UserHoverCard already delegated events on a `contents` wrapper, so it
+    gained a filter rather than a rewrite: a slot marks its hot areas with
+    `data-hover-trigger` and anything else is ignored. A slot that marks
+    nothing keeps the old whole-area behaviour.
+  - The card is now placed against the ELEMENT HOVERED, not the wrapper's first
+    child, or it would open at the row's left edge whichever part you pointed
+    at.
+  - KEYBOARD: focus lands on the <a>, and neither the avatar nor the username
+    is focusable, so a strict target test locked the card out entirely for
+    keyboard users. `focusin` falls back to the marked element inside the
+    focused link; pointer events stay strict.
+  - Marking the hot areas did NOT fix clicking, because the link was still the
+    link. The wrapper is now a plain div with TWO NuxtLinks inside — one round
+    the avatar (with an aria-label, since an image-only link needs a name), one
+    round the username. Timestamp is plain text. Hover and click finally agree.
+  - Applied in all four headers: index.vue, posts/[id].vue, profile/[id].vue,
+    PostModal.vue.
+
+-------------------------------------------------------------------------------
+AJ. EDIT A POST — WEB
+-------------------------------------------------------------------------------
+  PUT /api/v1/web/posts/update/:id   { content, link_url? }
+  constants: Update_post_success/failed (6006/6007)
+
+  - ONLY THE WORDS. Attachments are deliberately not editable: swapping the
+    photo under a post people have already read is a different feature, and a
+    more dishonest one. The dialog shows them read-only with a line saying so.
+  - Ownership rides on the UPDATE's own WHERE, so someone else's post matches
+    no row — the same answer as a post that does not exist, and the caller
+    cannot tell which.
+  - Refuses to leave a post with neither text nor attachments.
+  - Reads the row back through GetPostByID so the response is shaped like any
+    feed row, counts and viewer state included.
+
+  THE LINK, which is the part worth remembering — syncLink():
+      url removed from the text  → the card is soft-deleted
+      url changed                → old card dropped, new one read server-side
+      url unchanged              → LEFT ALONE, deliberately not re-fetched.
+                                   Re-reading would silently repoint an old
+                                   post at whatever that address serves today,
+                                   and the card is a snapshot of what was
+                                   shared.
+  Same trust rule as create: only the URL crosses the wire.
+
+  Web client: components/EditPostModal.vue reuses the composer's machinery
+  (blue URLs while typing, host chips, × for no card), opens on the post's
+  existing link with no round trip, Save disabled until something changes,
+  and confirms before discarding. Reached from "Edit post" in PostMenu, which
+  now emits `edit` for the parent to own the dialog — the menu unmounts as
+  soon as it closes. syncPost() in index.vue and profile/[id].vue now carries
+  content/link/updated_at as well as the counts, so an edit made inside
+  PostModal updates the card behind it.
+
+-------------------------------------------------------------------------------
+AK. EDIT A POST — MOBILE
+-------------------------------------------------------------------------------
+  PUT /api/v1/mobile/posts/update/:id   { content }
+
+  !! THE MOBILE REQUEST HAS NO link_url FIELD, AND ITS UpdatePost NEVER TOUCHES
+     tbl_post_links. On web a missing link_url means "remove the card"; if
+     mobile shared that contract, fixing a typo from a phone would silently
+     destroy the preview on a post written from the web. Mobile has no link UI
+     to make that choice with, so it leaves the card alone. Do not "tidy" the
+     two request structs into one.
+
+  Flutter:
+    - models/post.dart: `content` became MUTABLE, like likeCount and
+      isFollowingAuthor already were, so the saved text is written onto the
+      shared Post instance and every card holding it repaints — no refetch.
+    - services/posts_service.dart: updatePost() returns the saved CONTENT, not
+      a parsed Post: re-parsing would throw away the mutable counters the cards
+      are already holding.
+    - screens/posts/edit_post_screen.dart (new): the composer's NeuInset field,
+      autofocused, 500-char counter that turns red rather than truncating, Save
+      disabled until something changes, PopScope so a back-swipe with unsaved
+      edits confirms first (via neuConfirmDialog, which lives in
+      discussion_sheet.dart). Photos shown read-only.
+    - widgets/post_actions.dart: an "Edit post" row for the owner, plus an
+      optional onEdited callback. Wired in post_card.dart and
+      post_detail_screen.dart, both of which just setState.
+
+-------------------------------------------------------------------------------
+AL. VERIFICATION
+-------------------------------------------------------------------------------
+  - go build ./... clean. nuxt build clean. flutter analyze clean for every
+    file touched (the 8 remaining issues are pre-existing, in other files).
+  - The oEmbed path is PROVEN against live YouTube for both URL forms.
+  - NOTHING ELSE WAS RUN. The edit endpoints have not been exercised against
+    the running API on either prefix, no post has been edited, and no
+    simulator or browser was opened. The hover/click split and both edit
+    screens are unverified on a display.
+
+-------------------------------------------------------------------------------
+AM. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. THE SSRF TEST SUITE IS GONE. pkg/unfurl/unfurl_test.go — the file://,
+   scheme, redirect and private-address cases — was written and passing this
+   session, then removed from disk. `go test ./pkg/unfurl/` now reports "no
+   test files". The guards themselves are still in unfurl.go and were passing
+   when last run; nothing regression-tests them.
+2. An edit leaves no trace in the UI. updated_at is stored and now carried to
+   the clients, but nothing renders an "edited" marker, so a post can change
+   under a reader with no sign.
+3. No edit history. The previous text is overwritten.
+4. Mobile cannot edit or remove a link card, per the !! above, and still has
+   no link previews at all.
+5. Editing does not re-check the text for a URL on mobile, so a post that
+   gains a link there gets no card until someone edits it from the web.
+6. The web editor's "unchanged url is not re-fetched" rule means a card whose
+   page changed can only be refreshed by editing the URL to something else and
+   back.
+
+-------------------------------------------------------------------------------
+AN. POST DETAIL ACTION BAR — COUNTS (mobile)
+-------------------------------------------------------------------------------
+The detail screen's bottom bar was three bare icons. _DetailAction gained a
+`count` (and a `color` for it), and the row now reads heart/comment/share with
+their tallies. _DetailAction already had a SizedBox(width: 6) after the icon
+with nothing behind it, which is where the label went.
+
+  - like    → the screen's own `likeCount` state, so it moves on tap; its
+              number takes the heart's colour and turns red with it
+  - comment → widget.post.commentCount, which _syncCommentCount maintains from
+              the loaded list, so replies are counted in
+  - share   → widget.post.shareCount; _sharePost already setStates on return
+  - Shown EVEN AT ZERO: a bar that grows a number only once someone acts makes
+    the row jump, and the web always renders its counts.
+  - Tabular figures, so a digit's width does not change with the digit and the
+    icons do not shuffle as a count ticks past 9 or 99.
+
+===============================================================================
+===============================================================================
+REFERENCE — HOW A LINK PREVIEW WORKS, END TO END
+===============================================================================
+===============================================================================
+Written down because the question "the post does not exist yet, so how does it
+get a preview?" is the thing that is not obvious from the code.
+
+THE ANSWER: previewing a URL and attaching a link to a post are TWO SEPARATE
+OPERATIONS. GET /link-preview takes a URL and returns metadata. No post id, no
+database write, nothing stored. It is a read-only lookup that the composer
+happens to use; close the composer and the preview is gone, because it only
+ever existed as JSON in the browser. A row in tbl_post_links appears at CREATE
+time, which is the first moment a post_id exists to key it on.
+
+ 1. TYPE      CreatePostModal watches the text. findUrls() (useLinks.ts) pulls
+              every http(s) URL out of it, deduped, trailing punctuation
+              trimmed. State is four pieces: `link`, `selectedUrl`,
+              `previewOff`, and `linkCandidates` computed from the text, with
+              `activeUrl` = previewOff ? '' : selectedUrl.
+
+ 2. FETCH     A watcher on activeUrl, debounced 600ms so a hostname is not
+              fetched letter by letter. After the await it re-checks
+              `activeUrl.value !== url` and drops the result if the text has
+              moved on — responses can land out of order. useLinks caches per
+              page load; failures are NOT cached (see AH).
+                GET /api/v1/web/link-preview?url=…   (session-authenticated)
+
+ 3. UNFURL    pkg/unfurl.Fetch: scheme + dial-time IP guards (see AC), YouTube
+              short-circuits to oEmbed (AH), everything else is tokenised to
+              </head> reading og:* → twitter:* → <title>. Returns
+              {url,title,description,image_url,site_name}.
+
+ 4. DRAW      LinkPreviewCard with `editable`, which swaps the anchor for a div
+              and adds the ×. Host chips appear when the text names more than
+              one link; × sets previewOff, which empties activeUrl and clears
+              the card — the URL stays in the text and stays clickable.
+
+ 5. POST      The preview object is DISCARDED. Only the URL is sent:
+                POST /posts/create { content, image_urls, link_url }
+
+ 6. STORE     attachLink() re-reads the page SERVER-SIDE — so a client cannot
+              caption someone else's link — and writes one row into
+              tbl_post_links (PK post_id). An unreadable page still stores the
+              URL with null metadata, and a failure never fails the post.
+
+ 7. READ      getLinkForPost() attaches the row per post in all four read
+              paths. The card renders hero, or compact when the post also
+              carries media.
+
+ 8. EDIT      syncLink(): url gone → soft-deleted; url changed → re-fetched;
+              url unchanged → left alone. The card is a snapshot of what was
+              shared, not a live view of the page.
+
+EditPostModal repeats steps 1-5, starting from post.link so an unchanged post
+draws its existing card with no request at all.
+
+TWO RULES THE WHOLE DESIGN HANGS ON:
+  - the stored card is a SNAPSHOT, so the feed never fetches third-party sites
+    at render time;
+  - the server NEVER trusts client-supplied metadata, only a URL.
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-11 — MOBILE CATCHES UP: VIDEO, LINK CARDS, MUSIC, FOLDERS
+===============================================================================
+===============================================================================
+A long session, almost all of it bringing the phone level with the web, plus
+one real bug in the feed that turned out to be mine.
+
+-------------------------------------------------------------------------------
+AO. VIDEO ON MOBILE
+-------------------------------------------------------------------------------
+Backend: internal/mobile/upload/handler.go got the SAME allowlist the web one
+had (jpg/jpeg/png/gif/webp/heic + mp4/m4v/mov/webm) AND uuid filenames. It was
+still naming files by timestamp alone, so two files uploaded in the same second
+overwrote each other.
+
+  !! THE REAL BLOCKER WAS NEITHER OF THOSE. router.go served ./uploads with
+     Fiber's default static config, which has BYTE RANGES OFF. iOS AVPlayer
+     asks for a range before it will play a remote file and gives up when the
+     server answers 200 with the whole thing. Proven with curl: a
+     `Range: bytes=0-1023` came back 200 / 18MB, no Accept-Ranges. Now
+     static.Config{ByteRange: true}. This was almost certainly breaking
+     <video> seeking on the web too.
+
+Flutter:
+  - video_player added. config/media.dart: isVideoUrl() mirroring the web's
+    isVideo(), plus kMaxVideoMb (100).
+  - composer: a Video button beside Photo, size checked BEFORE upload starts.
+  - screens/posts/video_player_screen.dart: full-screen playback, hand-drawn
+    controls — skip 10s / play / skip 10s, a real Slider (not
+    VideoProgressIndicator, which has no thumb worth aiming at), chrome that
+    hides after 3s of play and NEVER while paused, author + caption at the
+    bottom that expand on tap, and a scrub preview.
+      * THE SCRUB PREVIEW USES A SECOND, SILENT CONTROLLER. The main one cannot
+        do it: showing a frame means seeking to it, and seeking is what has not
+        been committed to yet. Seeks throttled to 80ms; the main player only
+        moves when the finger lifts.
+      * The slider reads the FINGER while dragging (`_scrubbing ? _scrubAt :
+        position`) — bound to the player it would sit still while the bubble
+        moved.
+  - widgets/post/video_thumbnail.dart: real first frame, not a black plate.
+    Autoplay tiles create their controller only once visible and DISPOSE it
+    when scrolled away — iOS stops handing out AV players at about sixteen.
+
+-------------------------------------------------------------------------------
+AP. THE FEED "ONLY FETCHED 10 POSTS" — a layout exception, not the API
+-------------------------------------------------------------------------------
+Reported as the feed fetching a few posts. It was not:
+  - no LIMIT in the mobile query (identical to web's), no slicing in the
+    service, getFeed maps the whole array, SliverList uses list.length
+  - the DB had 60 live posts, all with valid authors
+
+Counting the rows told the story: exactly 10 rendered, and the 11th was the
+FIRST POST WITH BOTH IMAGES AND A LINK — the only combination that renders
+LinkPreviewCard(compact: true). That card used
+`Row(crossAxisAlignment: CrossAxisAlignment.stretch)`, which needs a bounded
+height and sits in a Column inside a sliver, where height is unbounded. The
+layout threw, and A LAYOUT EXCEPTION INSIDE A SLIVER ABORTS THE SLIVER — so
+nothing below it laid out and the list had no further scroll extent.
+
+  Fix: a fixed 84px SizedBox with crossAxisAlignment.center. Nothing changed
+  visually; the row simply stops asking for a height nobody can give it.
+
+  LESSON: when a list truncates, read the `flutter run` console. A layout
+  exception prints there even when the release build shows nothing on screen.
+
+-------------------------------------------------------------------------------
+AQ. LINK PREVIEWS ON MOBILE
+-------------------------------------------------------------------------------
+Backend: GET /api/v1/mobile/link-preview (sharing pkg/unfurl, so the SSRF
+guards and the YouTube oEmbed path come with it), link_url on create, PostLink
+on the model, attachLink/getLinkForPost/syncLink in the mobile repository.
+
+  !! REVERSED AN EARLIER DECISION, ON PURPOSE. Mobile's UpdatePostRequest now
+     carries link_url. It was deliberately absent while the phone had no link
+     UI, so that editing a typo there could not destroy a card attached from
+     the web. Now both clients mean the same thing by the field.
+
+Flutter: LinkPreview on Post, config/links.dart (findUrls mirroring the web
+regex), services/links_service.dart (cached, failures NOT cached),
+widgets/post/link_preview_card.dart with the same hero/compact split, and both
+the composer and the editor detecting URLs with a 600ms debounce, host chips
+when there are several, and an x that posts the link without a card.
+
+-------------------------------------------------------------------------------
+AR. MUSIC ON MOBILE
+-------------------------------------------------------------------------------
+Was browse-only. Now plays.
+
+  - services/music_player.dart: the mobile usePlayer. A ChangeNotifier
+    SINGLETON, because playback has to survive leaving the music tab. Same
+    rules as web — the list you tapped becomes the queue, it wraps, previous
+    restarts until you are 3s in, a missing file flags itself.
+  - widgets/music/mini_player.dart, mounted in the SHELL beside AppBottomNav,
+    not inside the music screen. Renders nothing when no track is loaded.
+  - screens/music/now_playing_screen.dart: big artwork, seek, transport,
+    volume. THE WHOLE SCREEN wears a colour sampled from the cover, app bar and
+    status bar included (extendBodyBehindAppBar + a transparent AppBar +
+    systemOverlayStyle), with every control switched through _ink/_inkSoft/
+    _trackIdle so none can be left half-converted.
+  - screens/music/album_sheet.dart: the AlbumModal equivalent. Tapping a row
+    queues the WHOLE ALBUM. albumTracks() in music_service.dart mirrors the
+    web's padding trick, ids offset by 10,000 so they cannot collide.
+  - config/album_color.dart: a hand-rolled port of the web's dominantColor(),
+    NOT palette_generator — both clients should tint the same record the same
+    way, which means the same scoring (count * (1 + saturation * 2), luminance
+    capped at 0.58), not merely a similar one.
+      * Sampling is warmed in MusicPlayer.play() and read synchronously from
+        cache in initState. Doing it when the screen opens put a JPEG decode in
+        the middle of a route transition, which is where a dropped frame shows.
+  - AUDIO IS BUNDLED: the four mp3s were copied into assets/music/audio/ (~17MB)
+    on request, rather than streamed from the web host — which would have meant
+    running `npm run dev` for the phone to play anything.
+  - The track at id 203 is now "Blue Story" by VannDa (244s, read off the file
+    with afinfo; artist from the post announcing it). angel.mp3 was deleted
+    from BOTH clients.
+
+-------------------------------------------------------------------------------
+AS. FOLDERS, AND SMALLER THINGS
+-------------------------------------------------------------------------------
+  - Both client component folders are grouped BY FEATURE now:
+      web  app/components/{post,user,course,music,ui}
+      app  lib/widgets/{post,user,course,article,common}
+    Web needed `components: [{ path: '~/components', pathPrefix: false }]` in
+    nuxt.config.ts — without it Nuxt renames post/PostModal.vue to
+    <PostPostModal> and every usage has to move too. With it: zero call sites
+    touched. Mobile needed 25 files' imports rewritten, Dart imports being
+    explicit.
+  - PROJECT_STRUCTURE.txt (new, beside this file): what every folder is for,
+    and the four things that must stay in step across clients.
+  - Removed stray build output from app/components/ (node_modules/.cache,
+    .nuxt, .output — ~4.2MB, left by a build run from inside that folder).
+  - Post detail action bar shows like/comment/share COUNTS, tabular figures so
+    the icons do not shuffle as a number ticks over.
+  - HeartIcon gained strokeWidth, defaulting to 1.8 — the app's weight — since
+    both places it appears sit beside HugeIcons drawn at that. The like count
+    turns red with the heart in the feed card too.
+  - The author header no longer previews or navigates from the whole row: the
+    hovercard equivalent (web) and the two separate NuxtLinks mean hover and
+    click now agree exactly with avatar + username.
+  - widgets/common/marquee_text.dart: long album titles scroll. Endless, by
+    drawing the line TWICE with a gap and looping one copy's width — a
+    there-and-back version could not reveal a long title. Falls back to an
+    ellipsis when the text fits or the platform asks for reduced motion.
+  - Composer: tap anywhere to dismiss the keyboard (onTapOutside ON THE FIELD;
+    a GestureDetector round the body never sees the tap, the scroll view takes
+    it first), and tapping a picked thumbnail opens
+    screens/posts/media_preview_screen.dart — local Files, pinch-zoom for
+    photos, tap-to-play for clips.
+
+-------------------------------------------------------------------------------
+AT. VERIFICATION
+-------------------------------------------------------------------------------
+  - go build ./... clean; nuxt build clean; flutter analyze clean for every
+    file touched (the 10 remaining infos are pre-existing, in other files).
+  - The ByteRange fault was PROVEN with curl against a real uploaded mp4.
+  - The feed truncation was diagnosed from the DB (60 posts, and the 11th being
+    the first images+link post) — not guessed.
+  - EVERYTHING ELSE IS UNVIEWED BY ME. No simulator was run this session. The
+    user has been checking in the browser and on a device as we went and
+    confirmed: video playback, link cards, the truncation fix, the music
+    player, the sampled colours.
+
+-------------------------------------------------------------------------------
+AU. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. THE SSRF TEST SUITE IS STILL GONE (see AM1). pkg/unfurl has no tests.
+2. Bundled audio is a SECOND COPY of web/public/music/audio. They will drift.
+   The real fix is serving music from the API's /uploads like everything else.
+3. Music is still entirely mock on both clients — no internal/*/music module,
+   and album tracklists are invented padding.
+4. The now-playing screen had a swipe-down-to-dismiss built on scroll
+   notifications, then on a modal sheet route; BOTH WERE REMOVED on request.
+   It is a plain pushed page again.
+5. Video thumbnails hold a decoder while visible. Fine for one or two per post;
+   a feed of clips would still be heavy despite the dispose-when-offscreen fix.
+6. No poster frames, no compression, no duration cap on uploaded video.
+7. `_formatJoined` in profile_screen.dart is still unreferenced (pre-existing).
+
+===============================================================================
+===============================================================================
+SESSION 2026-08-11/12 (cont.) — NOTIFICATIONS, END TO END (mobile UI only)
+===============================================================================
+===============================================================================
+Picked as the next feature because it was HALF BUILT ALREADY and produced
+nothing user-visible: a like, comment, follow or share told the recipient
+nothing at all.
+
+Deliberately NOT real time this round, on request. The plumbing for it exists
+and is left dormant — see AV.
+
+-------------------------------------------------------------------------------
+AV. DATABASE — db/004_notifications.sql (APPLIED)
+-------------------------------------------------------------------------------
+  !! THE COLUMN NAMES WERE NOT A FREE CHOICE. configs/database/database.go was
+     ALREADY listening on the channel `user_notification_inserts_or_updates`
+     and unmarshalling into a Notification struct (subject, context, icon_id,
+     notification_type_id, description, action) before handing it to
+     internal/mobile/websocket's manager. That code predates this table, so the
+     table is shaped to fit it rather than the other way round.
+
+  - tbl_notifications: those fields, plus actor_id, post_id, is_read, read_at
+    and the usual audit columns.
+  - A trigger fires pg_notify on INSERT **OR UPDATE** in exactly the payload
+    that listener unmarshals. Nothing reads it today — no websocket client
+    connects — but live delivery later needs no schema change and no client
+    change, and a bumped (collapsed) row will push too.
+  - Two partial indexes: (user_id, created_at DESC) for the list, (user_id)
+    WHERE is_read = FALSE for the badge.
+
+db/005_collapse_duplicate_notifications.sql (APPLIED) — a one-off tidy of rows
+written before collapsing existed. Keeps the NEWEST of each duplicate group,
+soft-deletes the rest, and leaves comments/replies alone. Collapsed one row.
+
+-------------------------------------------------------------------------------
+AW. pkg/notify — and the toggle bug
+-------------------------------------------------------------------------------
+Five helpers (Like, Comment, Reply, Share, Follow) over one Create().
+
+  - In pkg/, not a feature module: FOUR modules raise notifications across TWO
+    prefixes, so eight packages would otherwise import a sibling.
+  - Nothing returns an error. The like is already recorded by the time notify
+    runs; losing "someone liked this" is a smaller harm than failing the like.
+  - Self-actions are skipped — nobody needs telling about their own doing.
+  - db is PASSED IN rather than fetched: pkg/ is the bottom layer, and
+    configs/database already imports internal/mobile/websocket, so reaching for
+    the singleton would invert the layering.
+
+  !! THE BUG WORTH REMEMBERING. Reported as: A follows B, unfollows, follows
+     again — B gets TWO notifications. True of likes and shares as well, since
+     all three are TOGGLES. Worse than noise: anyone could fill someone's list
+     by tapping a button on and off.
+
+     Create() gained a `collapse` flag. When set it first tries to UPDATE an
+     existing row matching (recipient, type, actor, target) — moving it to now,
+     clearing read_at, marking it unread — and only inserts if that matched
+     nothing. Like/Follow/Share collapse; Comment/Reply NEVER do, because each
+     one is a different thing said.
+
+     The match uses `post_id IS NOT DISTINCT FROM $4`, NOT `=`. A follow has a
+     null post_id, and null = null is null in SQL, so a plain equals would
+     never match a follow and every re-follow would still insert.
+
+WHERE IT IS WIRED: ten call sites, in the acting module's REPOSITORY, after its
+write succeeds — likes, follows, comments (reply vs comment), share, on both
+prefixes. In the repository rather than the handler because ToggleLike decides
+add-vs-remove a layer down; hooking the handler would notify on un-like too.
+
+-------------------------------------------------------------------------------
+AX. THE API
+-------------------------------------------------------------------------------
+internal/{web,mobile}/notifications, same four-file shape as every other module:
+    GET    /notifications          list (50) AND unread_count in one response —
+                                   every screen showing one shows the other
+    POST   /notifications/read/:id
+    POST   /notifications/read-all (endpoint kept; the UI no longer calls it)
+    DELETE /notifications/:id      soft delete
+Every write carries user_id in its WHERE, so nobody can read or clear someone
+else's rows. constants: 10200-10205, and the type ids (1 like, 2 comment,
+3 follow, 4 share, 5 reply).
+
+-------------------------------------------------------------------------------
+AY. MOBILE UI
+-------------------------------------------------------------------------------
+  - models/notification.dart, services/notification_service.dart,
+    config/notification_store.dart (the unread count as a ValueNotifier, the
+    FollowStore pattern, so the bell wears a badge without owning the list).
+  - The bell in the feed app bar was a STUB with an empty onPressed. It is now
+    NotificationBell: badge, 99+ cap, count loaded on launch and re-checked on
+    every feed refresh.
+  - screens/notifications/notifications_screen.dart: avatar with a small
+    coloured action glyph on its corner, "**name** did a thing" with ONLY the
+    name bold (w700), comment excerpt, time ago.
+      * Unread: a faint brand wash on the row and a dot in the LEFT GUTTER.
+        The dot is Positioned, OUT OF THE ROW'S FLOW — as a Row child it took a
+        column of its own and pushed the avatar in, so notification rows no
+        longer lined up with avatars anywhere else in the app.
+      * Tapping marks read optimistically and navigates by the server's action
+        string: "post:42" fetches the post (PostsService.getPostById, added for
+        this) and opens the detail screen; "profile:7" opens the profile.
+      * Swipe LEFT to delete, revealing a red panel with a trash icon. One
+        direction only — swiping right is how iOS goes back. Keyed by id, not
+        index, or the list dismisses the wrong row once one has gone.
+      * "Mark all read" was built and then REMOVED on request: reading happens
+        by tapping a row.
+      * FOLLOW ROWS CARRY A BUTTON with three states: Follow back (they follow
+        you, you do not follow them) / Follow (they have since unfollowed —
+        "follow back" would be a lie) / Following. It waits on `followsYou`
+        from follow-stats before drawing anything, because knowing only your own
+        direction cannot pick the right word. One request per DISTINCT actor,
+        not per row. FollowStore can paint sooner but only knows your side, so
+        the request goes out regardless.
+
+-------------------------------------------------------------------------------
+AZ. VERIFICATION
+-------------------------------------------------------------------------------
+  - go build ./... clean; flutter analyze clean for everything touched.
+  - Migrations 004 and 005 applied and inspected with \d and SELECT.
+  - THE COLLAPSE FIX WAS PROVEN in SQL: insert + the exact UPDATE that Create()
+    runs, then a count showing ONE row for a repeated follow. Probe rows
+    deleted afterwards.
+  - Route registration confirmed by a 401 (not a 404) on /notifications.
+  - NO SIMULATOR RUN. The list, the bell, the swipe and the follow button are
+    unviewed by me; the endpoints have not been exercised with a real token.
+
+-------------------------------------------------------------------------------
+BA. OPEN ITEMS
+-------------------------------------------------------------------------------
+1. NO WEB UI. The endpoints exist on /api/v1/web and nothing calls them.
+2. Not real time, by choice. The trigger and the websocket manager are both
+   there; what is missing is a client connection and a handler for the pushed
+   payload.
+3. The list is capped at 50 with no paging.
+4. Deleting a post or a comment leaves its notifications behind, pointing at a
+   post that will 404 — the row says "no longer available" rather than being
+   cleaned up.
+5. Follow state on the notifications screen is a snapshot from load time; if
+   someone unfollows while you are looking, only pull-to-refresh corrects it.
+6. markAllRead survives in the service and the API with no caller.
+7. Nothing notifies on a course enrollment, an article like or an article
+   comment — only posts and follows raise anything.

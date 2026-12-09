@@ -1,0 +1,165 @@
+KAIFINN — WHERE THINGS LIVE
+Last updated: 2026-08-11
+
+Three codebases, one API serving two clients:
+
+  backend/kaifinn-api      Go (Fiber v3) + Postgres + Redis
+  frontend/web             Nuxt 4 (Vue 3, Tailwind)
+  frontend/kaifinn_mobile  Flutter (iOS-first)
+
+The API has TWO parallel packages, internal/web and internal/mobile, serving
+/api/v1/web and /api/v1/mobile. They are separate on purpose — a change to one
+does NOT reach the other.
+
+
+===============================================================================
+BACKEND — backend/kaifinn-api
+===============================================================================
+
+TOP LEVEL
+  main.go              entry point: config, db, redis, routes, listen
+  router/router.go     the Fiber app itself — CORS, logger, BODY LIMIT (100MB),
+                       and /uploads static serving (ByteRange: true, which is
+                       what makes video playable)
+  handler/handler.go   registers every route module, web and mobile
+  db/                  SQL migrations, applied by hand with psql
+  uploads/             where uploaded photos and clips are written
+  configs/             app, database and redis setup
+  tmp/                 air's live-reload build output (not source)
+
+internal/web/… and internal/mobile/…  (same folders in both)
+  Each module is route.go → handler.go → service.go → repository.go
+    auth/        login, register, sessions
+    user/        profiles, edit profile
+    posts/       create, feed, edit, delete, images, LINK CARDS
+    comments/    comments and replies
+    likes/       post likes
+    follows/     follow, followers, following lists
+    share/       sharing a post, share counts
+    courses/     catalogue, save, enroll
+    articles/    articles, likes, comments
+    upload/      photo/video upload, extension allowlist
+    links/       GET /link-preview — reads a URL, returns its metadata
+                 (web only until this session; now on both)
+
+pkg/ — shared, no feature logic
+  unfurl/        reads a page's Open Graph tags. SSRF guards live here.
+                 youtube.go uses oEmbed, since YouTube 429s scrapers
+  constants/     message ids per feature (post.go, link.go, article.go…)
+  http/response/ the JSON envelope every handler returns
+  responses/     the internal error type handlers pass around
+  middleware/    session/auth middleware
+  logs/          NewCustomLog — the structured logger
+  utils/         validator, env readers, translate
+  i18n/, translate/, share/  message catalogues and share helpers
+
+
+===============================================================================
+WEB — frontend/web
+===============================================================================
+
+  nuxt.config.ts   modules, tailwind, apiBase, and the components config
+                   (pathPrefix: false, so nested folders keep flat names)
+
+app/pages/        one file = one route
+  index.vue          the feed
+  login, register, complete-profile
+  posts/[id]         single post
+  profile/[id]       a profile
+  courses/, articles/, music/   those sections
+  search.vue
+
+app/components/   grouped by feature
+  post/     PostModal, CreatePostModal, EditPostModal, PostImages,
+            PostVideo, PostText, PostMenu, SharedPostMenu,
+            LinkPreviewCard, CommentText, StoriesRail
+  user/     UserHoverCard, UserMenu, FollowButton, FollowListModal,
+            EditProfileModal, WhoToFollow
+  course/   ProfileCourseCard, SaveCourseButton, EnrollSwipe
+  music/    AlbumModal, NavMusicPlayer
+  ui/       NeuConfirm, NeuSuccessDialog, LottiePlayer, CountRoll,
+            ShareButton, FeedSidebar
+
+app/composables/  state and API calls, one per feature
+  useApi          the fetch wrapper — base URL, auth header, 401 handling
+  usePosts        feed, create, update, delete, like
+  useLinks        findUrls() + link preview fetch (cached, failures are not)
+  useUpload       photo/video upload
+  usePlayer       the app's ONE audio player (module-level, not useState)
+  useMusic        albums and songs — still mock data
+  useComments, useFollows, useCourses, useArticles, useUsers,
+  useCurrentUser, useAuth, useShare, useConfirm, useHotTopics,
+  useFeedTag, useFeedRefresh, useExclusiveMenu
+
+app/utils/        pure helpers, no state
+  media.ts   mediaUrl() resolves upload paths; isVideo() by extension
+  avatar.ts  avatar URL + fallback
+  course.ts  number/price formatting
+  name.ts    full name / handle
+
+app/types/api.ts  every API shape (Post, LinkPreview, Comment, Course…)
+app/layouts/      page shells
+app/middleware/   route guards (auth)
+app/assets/css/   tailwind.css — .input, .card, .btn, neumorphic tokens
+public/           images, music artwork, audio, animations
+
+
+===============================================================================
+MOBILE — frontend/kaifinn_mobile
+===============================================================================
+
+lib/main.dart     app entry
+
+lib/screens/      one folder per section
+  home/       feed_screen, home_screen
+  posts/      create_post_screen, edit_post_screen, post_detail_screen,
+              photo_viewer_screen, video_player_screen, discussion_sheet
+  profile/    profile, edit profile
+  auth/       login, signup, complete profile
+  courses/, articles/, music/
+  splash_screen.dart
+
+lib/widgets/      grouped by feature, mirroring screens/
+  post/     post_card, post_actions, share_actions, comment_composer,
+            link_preview_card, video_thumbnail, heart_icon, story_rail
+  user/     avatar_image, user_avatar, follow_list_sheet
+  course/   course_card, enroll_swipe, save_course_button
+  article/  article_thumbnail
+  common/   app_bottom_nav, neu_form, neu_tabs, neu_snack,
+            count_roll, gradient_background
+
+lib/services/     one per feature, all HTTP
+  api_client       decode + error helpers every service uses
+  auth_services    token storage and login
+  posts_service    feed, create, update, delete
+  links_service    link preview fetch (cached; failures are not)
+  upload_service   photo/video upload
+  comment_service, likes_service, follow_service, share_service,
+  course_services, articles_service, music_service, user_service
+
+lib/models/       JSON shapes: post (incl. LinkPreview), user, comment,
+                  course, article, music
+
+lib/config/       constants and small helpers
+  api_config    base URLs (host comes from API_HOST at build time)
+  neumorphic    the shared shadow/surface style
+  text_styles, spacing
+  media         isVideoUrl() + the 100MB video cap
+  links         findUrls() — mirrors the web's regex
+
+assets/           images, animations, fonts (declared in pubspec.yaml)
+
+
+===============================================================================
+THINGS THAT MUST STAY IN STEP
+===============================================================================
+  - web app/utils/media.ts  isVideo()   ↔  mobile lib/config/media.dart
+  - web app/composables/useLinks.ts findUrls()  ↔  mobile lib/config/links.dart
+  - upload size: router.go maxUploadSize ↔ web MAX_VIDEO_MB ↔ mobile
+    kMaxVideoMb
+  - upload extensions: allowedUploadExts in BOTH upload handlers ↔ the web
+    picker's ACCEPTED_TYPES
+  - internal/web and internal/mobile are separate: a feature added to one is
+    NOT on the other until it is added there too
+
+See SESSION_SUMMARY.txt (same folder) for what was built, when, and why.

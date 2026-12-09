@@ -1,0 +1,340 @@
+{
+  "albums": [
+    {
+      "id": 1,
+      "title": "CALL ME IF YOU GET LOST",
+      "artist": "Tyler, The Creator",
+      "cover_url": "assets/images/music/albums/call_me_if_you_get_lost.jpg"
+    },
+    {
+      "id": 2,
+      "title": "CHROMAKOPIA+",
+      "artist": "Tyler, The Creator",
+      "cover_url": "assets/images/music/albums/chromakopia_plus.jpg"
+    },
+    {
+      "id": 3,
+      "title": "DON'T TAP THE GLASS",
+      "artist": "Tyler, The Creator",
+      "cover_url": "assets/images/music/albums/dont_tap_the_glass.jpg"
+    },
+    {
+      "id": 4,
+      "title": "Flower Boy",
+      "artist": "Tyler, The Creator",
+      "cover_url": "assets/images/music/albums/flower_boy.jpg"
+    },
+    {
+      "id": 5,
+      "title": "IGOR",
+      "artist": "Tyler, The Creator",
+      "cover_url": "assets/images/music/albums/igor.jpg"
+    },
+    {
+      "id": 6,
+      "title": "Jesus Is King",
+      "artist": "Kanye West",
+      "cover_url": "assets/images/music/albums/jesus_is_king.jpg"
+    },
+    {
+      "id": 7,
+      "title": "Daughter from Hell",
+      "artist": "Gracie Abrams",
+      "cover_url": "assets/images/music/albums/daughter_from_hell.jpg"
+    },
+    {
+      "id": 8,
+      "title": "The Romantic",
+      "artist": "Bruno Mars",
+      "cover_url": "assets/images/music/albums/the_romantic.jpg"
+    },
+    {
+      "id": 9,
+      "title": "Do That Again",
+      "artist": "Malcolm Todd",
+      "cover_url": "assets/images/music/albums/do_that_again.jpg"
+    },
+    {
+      "id": 10,
+      "title": "Lovesweet",
+      "artist": "girlsweetvoiced",
+      "cover_url": "assets/images/music/albums/lovesweet.jpg"
+    },
+    {
+      "id": 11,
+      "title": "Son of Spergy",
+      "artist": "Daniel Caeser",
+      "cover_url": "assets/images/music/albums/son_of_spergy.jpg"
+    },
+    {
+      "id": 12,
+      "title": "you seem pretty sad for a girl so in love",
+      "artist": "Olivia Rodrig",
+      "cover_url": "assets/images/music/albums/you_seem_pretty.jpg"
+    }
+  ],
+  "khmerAlbums": [
+    {
+      "id": 101,
+      "title": "SKULL",
+      "artist": "VANNDA",
+      "cover_url": "assets/images/music/khmer_album/skull1.jpg"
+    },
+    {
+      "id": 102,
+      "title": "SKULL 2",
+      "artist": "VANNDA",
+      "cover_url": "assets/images/music/khmer_album/skull2.jpg"
+    },
+    {
+      "id": 103,
+      "title": "Treyvisai I: The Search for Light",
+      "artist": "VANNDA",
+      "cover_url": "assets/images/music/khmer_album/trey_visai1.jpg"
+    },
+    {
+      "id": 104,
+      "title": "Treyvisai II: Burn Like the Sun",
+      "artist": "VANNDA",
+      "cover_url": "assets/images/music/khmer_album/trey_visai2.jpg"
+    },
+    {
+      "id": 105,
+      "title": "Treyvisai III: Return to Sovannaphum",
+      "artist": "VANNDA",
+      "cover_url": "assets/images/music/khmer_album/trey_visai3.jpg"
+    },
+    {
+      "id": 106,
+      "title": "Sonmalai Mixtape",
+      "artist": "KWAN",
+      "cover_url": "assets/images/music/khmer_album/sonmalai.jpg"
+    },
+    {
+      "id": 107,
+      "title": "Over and Done",
+      "artist": "Suly Pheng",
+      "cover_url": "assets/images/music/khmer_album/over_and_done.jpg"
+    },
+    {
+      "id": 108,
+      "title": "Silent Pain",
+      "artist": "Suly Pheng",
+      "cover_url": "assets/images/music/khmer_album/silent_pain.jpg"
+    },
+    {
+      "id": 109,
+      "title": "Frozen Melodies",
+      "artist": "Mann Doss",
+      "cover_url": "assets/images/music/khmer_album/frozen_melodies.jpg"
+    }
+  ],
+  "trendingSongs": [
+    {
+      "id": 201,
+      "title": "SONMALAI",
+      "artist": "KWAN",
+      "album": "Sonmalai Mixtape",
+      "duration_seconds": 186,
+      "cover_url": "assets/images/music/khmer_album/sonmalai.jpg",
+      "audio_url": "assets/music/audio/sonmalai_kwan.mp3"
+    },
+    {
+      "id": 202,
+      "title": "Sucka Free",
+      "artist": "Tyler, The Creator",
+      "album": "Don't Tap The Glass",
+      "duration_seconds": 181,
+      "cover_url": "assets/images/music/albums/dont_tap_the_glass.jpg",
+      "audio_url": "assets/music/audio/sucka_free.mp3"
+    },
+    {
+      "id": 203,
+      "title": "Blue Story",
+      "artist": "VannDa",
+      "album": "Single",
+      "duration_seconds": 244,
+      "cover_url": "assets/images/music/khmer_album/vannda_blueStory.jpg",
+      "audio_url": "assets/music/audio/blue_story.mp3"
+    },
+    {
+      "id": 204,
+      "title": "ប្រផ្នូល Omen (feat. Vito)",
+      "artist": "KWAN",
+      "album": "Sonmalai Mixtape",
+      "duration_seconds": 226,
+      "cover_url": "assets/images/music/khmer_album/sonmalai.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 205,
+      "title": "យល់ច្រឡំ Confuse",
+      "artist": "KWAN",
+      "album": "Sonmalai Mixtape",
+      "duration_seconds": 174,
+      "cover_url": "assets/images/music/khmer_album/sonmalai.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 206,
+      "title": "Thought I was dead",
+      "artist": "Tyler, The Creator",
+      "album": "chromakopia",
+      "duration_seconds": 239,
+      "cover_url": "assets/images/music/albums/chromakopia_plus.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 207,
+      "title": "Yakayo",
+      "artist": "KWAN",
+      "album": "Sonmalai Mixtape",
+      "duration_seconds": 202,
+      "cover_url": "assets/images/music/khmer_album/sonmalai.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 208,
+      "title": "Time to Rise",
+      "artist": "VANNDA",
+      "album": "SKULL",
+      "duration_seconds": 198,
+      "cover_url": "assets/images/music/khmer_album/skull1.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 209,
+      "title": "Night Thinker",
+      "artist": "VANNDA",
+      "album": "SKULL 2",
+      "duration_seconds": 217,
+      "cover_url": "assets/images/music/khmer_album/skull2.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 210,
+      "title": "Glitter",
+      "artist": "Tyler, The Creator",
+      "album": "flower_boy",
+      "duration_seconds": 245,
+      "cover_url": "assets/images/music/albums/flower_boy.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 211,
+      "title": "Burn Like the Sun",
+      "artist": "VANNDA",
+      "album": "Treyvisai II: Burn Like the Sun",
+      "duration_seconds": 212,
+      "cover_url": "assets/images/music/khmer_album/trey_visai2.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 212,
+      "title": "Sovannaphum",
+      "artist": "VANNDA",
+      "album": "Treyvisai III: Return to Sovannaphum",
+      "duration_seconds": 264,
+      "cover_url": "assets/images/music/khmer_album/trey_visai3.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 213,
+      "title": "Bind",
+      "artist": "Suly Pheng",
+      "album": "Over and Done",
+      "duration_seconds": 233,
+      "cover_url": "assets/images/music/khmer_album/over_and_done.jpg",
+      "audio_url": "assets/music/audio/blind.mp3"
+    },
+    {
+      "id": 214,
+      "title": "កិលេស",
+      "artist": "Suly Pheng",
+      "album": "Silent Pain",
+      "duration_seconds": 246,
+      "cover_url": "assets/images/music/khmer_album/silent_pain.jpg",
+      "audio_url": "assets/music/audio/kales.mp3"
+    },
+    {
+      "id": 215,
+      "title": "Winter Light",
+      "artist": "Mann Doss",
+      "album": "Frozen Melodies",
+      "duration_seconds": 228,
+      "cover_url": "assets/images/music/khmer_album/frozen_melodies.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 216,
+      "title": "EARFQUAKE",
+      "artist": "Tyler, The Creator",
+      "album": "IGOR",
+      "duration_seconds": 190,
+      "cover_url": "assets/images/music/albums/igor.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 217,
+      "title": "See You Again (feat. Kali Uchis)",
+      "artist": "Tyler, The Creator",
+      "album": "Flower Boy",
+      "duration_seconds": 204,
+      "cover_url": "assets/images/music/albums/flower_boy.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 218,
+      "title": "Velvet Room",
+      "artist": "Bruno Mars",
+      "album": "The Romantic",
+      "duration_seconds": 221,
+      "cover_url": "assets/images/music/albums/the_romantic.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 219,
+      "title": "Paper Hearts",
+      "artist": "Gracie Abrams",
+      "album": "Daughter from Hell",
+      "duration_seconds": 199,
+      "cover_url": "assets/images/music/albums/daughter_from_hell.jpg",
+      "audio_url": null
+    },
+    {
+      "id": 220,
+      "title": "Slow Burn",
+      "artist": "Daniel Caeser",
+      "album": "Son of Spergy",
+      "duration_seconds": 253,
+      "cover_url": "assets/images/music/albums/son_of_spergy.jpg",
+      "audio_url": null
+    }
+  ],
+  "heroSlides": [
+    {
+      "image": "assets/images/music/hero/banner1.jpg",
+      "kicker": "All time best album",
+      "title": "CALL ME IF YOU GET LOST",
+      "description": "Tyler, The Creator"
+    },
+    {
+      "image": "assets/images/music/hero/banner2.jpg",
+      "kicker": "Popular Album",
+      "title": "After Hours",
+      "description": "The Weeknd"
+    },
+    {
+      "image": "assets/images/music/hero/banner3.jpg",
+      "kicker": "Live sessions",
+      "title": "Daughter from Hell",
+      "description": "Gracie Abrams"
+    },
+    {
+      "image": "assets/images/music/hero/banner4.jpg",
+      "kicker": "Best Jazz Album",
+      "title": "A Matter of Time",
+      "description": "Laufey"
+    }
+  ]
+}
